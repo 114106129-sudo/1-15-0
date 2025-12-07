@@ -1,34 +1,163 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-  <meta charset="UTF-8">
-  <title>DocumentReference Example</title>
-  <style>
-    body {
-      font-family: "Segoe UI", sans-serif;
-      padding: 20px;
-      background: #f7f7f7;
-    }
-    h2 {
-      color: #333;
-    }
-    pre {
-      background: #2d2d2d;
-      color: #f8f8f2;
-      padding: 16px;
-      border-radius: 8px;
-      overflow-x: auto;
-    }
-    code {
-      font-family: "Fira Code", monospace;
-    }
-  </style>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>醫療影片系統示範：DocumentReference + 使用者情境</title>
+
+<!-- Mermaid -->
+<script type="module">
+  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs";
+  mermaid.initialize({ startOnLoad: true });
+</script>
+
+<!-- Style -->
+<style>
+  body {
+    font-family: Arial, sans-serif;
+    line-height: 1.8;
+    padding: 20px;
+    background: #fafafa;
+  }
+  h2 {
+    margin-top: 50px;
+    border-left: 5px solid #4a90e2;
+    padding-left: 10px;
+  }
+  pre {
+    background: #272822;
+    color: #f8f8f2;
+    padding: 15px;
+    border-radius: 6px;
+    overflow-x: auto;
+  }
+  .card {
+    background: white;
+    padding: 20px;
+    border-radius: 10px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+    margin-bottom: 20px;
+  }
+</style>
 </head>
 <body>
 
-<h2>FHIR DocumentReference — Surgery Video Example</h2>
+<h1>📁 醫療影片系統：DocumentReference + 使用者情境（User Scenarios）</h1>
+<p>此頁展示：影片上傳、查詢、播放、Token 失效情境，以及 FHIR DocumentReference 如何整合。</p>
 
-<pre><code>{
+<hr>
+
+<!-- 使用者情境 -->
+<h2>🎯 使用者情境（User Scenarios）</h2>
+
+<div class="card">
+  <h3>情境 1：外科醫生上傳手術影片</h3>
+  <p>醫生完成手術後，需要將 <b>MP4 手術紀錄影片</b> 上傳到系統，並轉成 FHIR 的 <code>DocumentReference</code> 以便後續病歷管理。</p>
+  <ul>
+    <li>醫生在系統選擇 MP4 檔案</li>
+    <li>系統上傳到 Storage</li>
+    <li>後端建立 DocumentReference 資源</li>
+    <li>PACS 與 DICOM Viewer：<b>完全不需要</b>（因為是一般 MP4 影片）</li>
+  </ul>
+</div>
+
+<div class="card">
+  <h3>情境 2：醫療人員在門診觀看手術影片</h3>
+  <p>住院醫師查房時，希望載入該患者的手術影片以便討論。</p>
+  <ul>
+    <li>系統以病患 ID 查詢 DocumentReference</li>
+    <li>取得影片 URL</li>
+    <li>直接播放 MP4（無需 DICOM Viewer）</li>
+  </ul>
+</div>
+
+<div class="card">
+  <h3>情境 3：Token 過期後重新登入</h3>
+  <p>醫護人員開著瀏覽器停太久，API Token 過期，查詢影片會失敗。</p>
+  <ul>
+    <li>API 回傳 401 Unauthorized</li>
+    <li>系統自動跳出「請重新登入」</li>
+    <li>重新登入後再重新呼叫 FHIR API</li>
+  </ul>
+</div>
+
+<hr>
+
+<!-- 流程 A -->
+<h2>📤 流程 A：影片上傳（Mermaid Sequence Diagram）</h2>
+
+<div class="mermaid">
+sequenceDiagram
+    autonumber
+    participant U as 使用者（醫生）
+    participant App as 前端 Web App
+    participant API as 後端 API
+    participant Store as 影片儲存 Storage
+    participant FHIR as FHIR Server
+
+    U->>App: 選擇 MP4 影片
+    App->>Store: 上傳影片 (PUT /video.mp4)
+    Store-->>App: 回傳影片 URL
+
+    App->>API: 請求建立 DocumentReference
+    API->>FHIR: 建立 DocumentReference(JSON)
+    FHIR-->>API: 回傳成功
+    API-->>App: 回傳 DocumentReference ID
+
+    App-->>U: 顯示「上傳成功」
+</div>
+
+<hr>
+
+<!-- 流程 B -->
+<h2>🎬 流程 B：影片查詢與播放（Mermaid Sequence Diagram）</h2>
+
+<div class="mermaid">
+sequenceDiagram
+    autonumber
+    participant U as 使用者（醫療人員）
+    participant App as 前端 Web App
+    participant FHIR as FHIR Server
+    participant Store as 影片 Storage
+
+    U->>App: 查詢影片（Patient/123）
+    App->>FHIR: GET /DocumentReference?patient=123
+    FHIR-->>App: 回傳影片列表 (含影片URL)
+
+    App->>Store: 取得影片
+    Store-->>App: 回傳 MP4 檔案
+
+    App-->>U: 播放影片
+</div>
+
+<hr>
+
+<!-- Token 失效 -->
+<h2>🔐 Token 失效（Expired Token Flow）</h2>
+
+<div class="mermaid">
+sequenceDiagram
+    autonumber
+    participant App as 前端 App
+    participant FHIR as FHIR Server
+
+    App->>FHIR: GET /DocumentReference
+    FHIR-->>App: 401 Unauthorized (Token expired)
+
+    App->>App: 顯示「請重新登入」
+    App->>FHIR: POST /auth/login (重新登入)
+    FHIR-->>App: 回傳新 Token
+
+    App->>FHIR: GET /DocumentReference (重新請求)
+    FHIR-->>App: 回傳成功資料
+</div>
+
+<hr>
+
+<!-- DocumentReference JSON -->
+<h2>📄 DocumentReference JSON（手術影片）</h2>
+
+<pre>{
   "resourceType": "DocumentReference",
   "status": "current",
   "type": {
@@ -51,7 +180,14 @@
       }
     }
   ]
-}</code></pre>
+}
+</pre>
+
+<hr>
+
+<p style="margin-top:40px; text-align:center; color:#888">
+Made for GitHub Pages · Mermaid + FHIR DocumentReference Demo
+</p>
 
 </body>
 </html>
