@@ -2,192 +2,157 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>醫療影片系統示範：DocumentReference + 使用者情境</title>
-
-<!-- Mermaid -->
-<script type="module">
-  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs";
-  mermaid.initialize({ startOnLoad: true });
-</script>
-
-<!-- Style -->
+<title>FHIR DocumentReference 影片播放器</title>
 <style>
-  body {
-    font-family: Arial, sans-serif;
-    line-height: 1.8;
-    padding: 20px;
-    background: #fafafa;
-  }
-  h2 {
-    margin-top: 50px;
-    border-left: 5px solid #4a90e2;
-    padding-left: 10px;
-  }
-  pre {
-    background: #272822;
-    color: #f8f8f2;
-    padding: 15px;
-    border-radius: 6px;
-    overflow-x: auto;
-  }
-  .card {
-    background: white;
-    padding: 20px;
-    border-radius: 10px;
-    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
-    margin-bottom: 20px;
-  }
+  body { font-family: Arial; margin: 20px; }
+  video { width: 100%; max-width: 800px; margin-top: 10px; }
+  .row { margin: 10px 0; }
+  .loading { color: #888; }
 </style>
 </head>
 <body>
 
-<h1>📁 醫療影片系統：DocumentReference + 使用者情境（User Scenarios）</h1>
-<p>此頁展示：影片上傳、查詢、播放、Token 失效情境，以及 FHIR DocumentReference 如何整合。</p>
+<h2>FHIR DocumentReference 影片播放器</h2>
 
-<hr>
-
-<!-- 使用者情境 -->
-<h2>🎯 使用者情境（User Scenarios）</h2>
-
-<div class="card">
-  <h3>情境 1：外科醫生上傳手術影片</h3>
-  <p>醫生完成手術後，需要將 <b>MP4 手術紀錄影片</b> 上傳到系統，並轉成 FHIR 的 <code>DocumentReference</code> 以便後續病歷管理。</p>
-  <ul>
-    <li>醫生在系統選擇 MP4 檔案</li>
-    <li>系統上傳到 Storage</li>
-    <li>後端建立 DocumentReference 資源</li>
-    <li>PACS 與 DICOM Viewer：<b>完全不需要</b>（因為是一般 MP4 影片）</li>
-  </ul>
+<!-- 選擇影片 (動態從 FHIR 讀取) -->
+<div class="row">
+  <label>選擇影片：</label>
+  <select id="videoSelect"></select>
+  <span id="loading" class="loading">讀取中...</span>
 </div>
 
-<div class="card">
-  <h3>情境 2：醫療人員在門診觀看手術影片</h3>
-  <p>住院醫師查房時，希望載入該患者的手術影片以便討論。</p>
-  <ul>
-    <li>系統以病患 ID 查詢 DocumentReference</li>
-    <li>取得影片 URL</li>
-    <li>直接播放 MP4（無需 DICOM Viewer）</li>
-  </ul>
+<!-- 顯示影片 -->
+<video id="player" controls></video>
+
+<div class="row">
+  <label>影片總時長： </label>
+  <span id="duration">--:--</span>
 </div>
 
-<div class="card">
-  <h3>情境 3：Token 過期後重新登入</h3>
-  <p>醫護人員開著瀏覽器停太久，API Token 過期，查詢影片會失敗。</p>
-  <ul>
-    <li>API 回傳 401 Unauthorized</li>
-    <li>系統自動跳出「請重新登入」</li>
-    <li>重新登入後再重新呼叫 FHIR API</li>
-  </ul>
+<!-- 設定起始時間 -->
+<div class="row">
+  <label>從哪個時間開始 (秒 或 mm:ss)：</label>
+  <input id="startInput" type="text" placeholder="例如：120 或 2:30">
+  <button onclick="seekTo()">從該時間開始播放</button>
 </div>
 
-<hr>
+<script>
+///////////////////////////////////////////////////////////////////////////////
+// ★★★ 1. FHIR SERVER 設定 ★★★
+// 請填入你的 FHIR Server URL
+///////////////////////////////////////////////////////////////////////////////
+const FHIR_BASE = "https://your-fhir-server.com/fhir";   // <-- 換你的
+const PATIENT_ID = "123";  // 要查詢的 patient id
 
-<!-- 流程 A -->
-<h2>📤 流程 A：影片上傳（Mermaid Sequence Diagram）</h2>
 
-<div class="mermaid">
-sequenceDiagram
-    autonumber
-    participant U as 使用者（醫生）
-    participant App as 前端 Web App
-    participant API as 後端 API
-    participant Store as 影片儲存 Storage
-    participant FHIR as FHIR Server
+///////////////////////////////////////////////////////////////////////////////
+// ★★★ 2. DOM elements ★★★
+///////////////////////////////////////////////////////////////////////////////
+const player = document.getElementById('player');
+const videoSelect = document.getElementById('videoSelect');
+const durationLabel = document.getElementById('duration');
+const loading = document.getElementById('loading');
 
-    U->>App: 選擇 MP4 影片
-    App->>Store: 上傳影片 (PUT /video.mp4)
-    Store-->>App: 回傳影片 URL
 
-    App->>API: 請求建立 DocumentReference
-    API->>FHIR: 建立 DocumentReference(JSON)
-    FHIR-->>API: 回傳成功
-    API-->>App: 回傳 DocumentReference ID
+///////////////////////////////////////////////////////////////////////////////
+// ★★★ 3. 從 FHIR 查詢 DocumentReference ★★★
+///////////////////////////////////////////////////////////////////////////////
+async function loadDocumentReferences() {
+    loading.textContent = "讀取中...";
 
-    App-->>U: 顯示「上傳成功」
-</div>
+    const url = `${FHIR_BASE}/DocumentReference?patient=${PATIENT_ID}`;
 
-<hr>
+    try {
+        const res = await fetch(url);
 
-<!-- 流程 B -->
-<h2>🎬 流程 B：影片查詢與播放（Mermaid Sequence Diagram）</h2>
+        if (!res.ok) {
+            videoSelect.innerHTML = `<option>查詢失敗：${res.status}</option>`;
+            loading.textContent = "";
+            return;
+        }
 
-<div class="mermaid">
-sequenceDiagram
-    autonumber
-    participant U as 使用者（醫療人員）
-    participant App as 前端 Web App
-    participant FHIR as FHIR Server
-    participant Store as 影片 Storage
+        const data = await res.json();
 
-    U->>App: 查詢影片（Patient/123）
-    App->>FHIR: GET /DocumentReference?patient=123
-    FHIR-->>App: 回傳影片列表 (含影片URL)
+        // 確保有 entry
+        if (!data.entry || data.entry.length === 0) {
+            videoSelect.innerHTML = `<option>無影片資料</option>`;
+            loading.textContent = "";
+            return;
+        }
 
-    App->>Store: 取得影片
-    Store-->>App: 回傳 MP4 檔案
+        videoSelect.innerHTML = ""; // 清空
 
-    App-->>U: 播放影片
-</div>
+        data.entry.forEach((item, idx) => {
+            const doc = item.resource;
+            const videoUrl = doc.content?.[0]?.attachment?.url || "";
 
-<hr>
+            if (!videoUrl) return;
 
-<!-- Token 失效 -->
-<h2>🔐 Token 失效（Expired Token Flow）</h2>
+            const opt = document.createElement("option");
+            opt.value = videoUrl;
+            opt.textContent = `影片 ${idx + 1} - ${doc.type?.coding?.[0]?.display || "未命名"}`;
+            videoSelect.appendChild(opt);
+        });
 
-<div class="mermaid">
-sequenceDiagram
-    autonumber
-    participant App as 前端 App
-    participant FHIR as FHIR Server
+        loading.textContent = "";
 
-    App->>FHIR: GET /DocumentReference
-    FHIR-->>App: 401 Unauthorized (Token expired)
+        loadSelectedVideo(); // 預設載入第一個
 
-    App->>App: 顯示「請重新登入」
-    App->>FHIR: POST /auth/login (重新登入)
-    FHIR-->>App: 回傳新 Token
-
-    App->>FHIR: GET /DocumentReference (重新請求)
-    FHIR-->>App: 回傳成功資料
-</div>
-
-<hr>
-
-<!-- DocumentReference JSON -->
-<h2>📄 DocumentReference JSON（手術影片）</h2>
-
-<pre>{
-  "resourceType": "DocumentReference",
-  "status": "current",
-  "type": {
-    "coding": [
-      {
-        "system": "http://loinc.org",
-        "code": "72170-3",
-        "display": "Surgery video"
-      }
-    ]
-  },
-  "subject": { "reference": "Patient/123" },
-  "date": "2025-11-26T14:00:00+08:00",
-  "content": [
-    {
-      "attachment": {
-        "contentType": "video/mp4",
-        "url": "https://storage.example.com/video123.mp4",
-        "size": 104857600
-      }
+    } catch (err) {
+        console.error(err);
+        loading.textContent = "讀取錯誤";
     }
-  ]
 }
-</pre>
 
-<hr>
 
-<p style="margin-top:40px; text-align:center; color:#888">
-Made for GitHub Pages · Mermaid + FHIR DocumentReference Demo
-</p>
+///////////////////////////////////////////////////////////////////////////////
+// ★★★ 4. 改變影片 ★★★
+///////////////////////////////////////////////////////////////////////////////
+function loadSelectedVideo() {
+    const url = videoSelect.value;
+    player.src = url;
+    durationLabel.textContent = "--:--";
+}
 
+// 當影片 metadata 載入時顯示時長
+player.addEventListener('loadedmetadata', () => {
+    const d = player.duration;
+    const min = Math.floor(d / 60);
+    const sec = Math.floor(d % 60).toString().padStart(2, '0');
+    durationLabel.textContent = `${min}:${sec}`;
+});
+
+
+///////////////////////////////////////////////////////////////////////////////
+// ★★★ 5. 時間解析 (2:30 → 150 sec) ★★★
+///////////////////////////////////////////////////////////////////////////////
+function parseTime(input) {
+    if (input.includes(':')) {
+        const parts = input.split(':').map(Number);
+        if (parts.length === 2) return parts[0] * 60 + parts[1];
+        if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+    }
+    return Number(input);
+}
+
+function seekTo() {
+    const input = document.getElementById('startInput').value.trim();
+    const t = parseTime(input);
+    if (!isNaN(t)) {
+        player.currentTime = t;
+        player.play();
+    } else {
+        alert('時間格式錯誤！');
+    }
+}
+
+
+///////////////////////////////////////////////////////////////////////////////
+// ★★★ 6. 初始化：從 FHIR 載入影片列表 ★★★
+///////////////////////////////////////////////////////////////////////////////
+loadDocumentReferences();
+videoSelect.addEventListener('change', loadSelectedVideo);
+
+</script>
 </body>
 </html>
