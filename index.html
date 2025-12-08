@@ -5,154 +5,162 @@
 <title>FHIR DocumentReference 影片播放器</title>
 <style>
   body { font-family: Arial; margin: 20px; }
-  video { width: 100%; max-width: 800px; margin-top: 10px; }
-  .row { margin: 10px 0; }
-  .loading { color: #888; }
+  video { width: 100%; max-width: 800px; margin-top: 10px; background: #000; }
+  .row { margin: 12px 0; }
+  input, select { padding: 5px; font-size: 14px; }
+  button { padding: 6px 10px; font-size: 14px; }
+  pre { background: #f0f0f0; padding: 10px; }
 </style>
 </head>
 <body>
 
 <h2>FHIR DocumentReference 影片播放器</h2>
 
-<!-- 選擇影片 (動態從 FHIR 讀取) -->
+<!-- Token -->
 <div class="row">
-  <label>選擇影片：</label>
-  <select id="videoSelect"></select>
-  <span id="loading" class="loading">讀取中...</span>
+  <label>Bearer Token：</label>
+  <input id="tokenInput" type="text" style="width: 350px;" placeholder="請輸入 Access Token">
 </div>
 
-<!-- 顯示影片 -->
-<video id="player" controls></video>
-
+<!-- DocumentReference ID -->
 <div class="row">
+  <label>DocumentReference ID：</label>
+  <input id="docIdInput" type="text" placeholder="例如：abc-123">
+  <button onclick="loadDocumentReference()">查詢</button>
+</div>
+
+<!-- 查詢結果 -->
+<div id="docResult" class="row"></div>
+
+<!-- 影片選單 -->
+<div class="row" id="videoSection" style="display:none;">
+  <label>選擇影片：</label>
+  <select id="videoSelect"></select>
+</div>
+
+<!-- 播放器 -->
+<video id="player" controls style="display:none;"></video>
+
+<!-- 時長 -->
+<div class="row" id="durationRow" style="display:none;">
   <label>影片總時長： </label>
   <span id="duration">--:--</span>
 </div>
 
-<!-- 設定起始時間 -->
-<div class="row">
+<!-- 起始時間 -->
+<div class="row" id="seekRow" style="display:none;">
   <label>從哪個時間開始 (秒 或 mm:ss)：</label>
   <input id="startInput" type="text" placeholder="例如：120 或 2:30">
-  <button onclick="seekTo()">從該時間開始播放</button>
+  <button onclick="seekTo()">跳轉播放</button>
 </div>
 
 <script>
-///////////////////////////////////////////////////////////////////////////////
-// ★★★ 1. FHIR SERVER 設定 ★★★
-// 請填入你的 FHIR Server URL
-///////////////////////////////////////////////////////////////////////////////
-const FHIR_BASE = "https://your-fhir-server.com/fhir";   // <-- 換你的
-const PATIENT_ID = "123";  // 要查詢的 patient id
+const player = document.getElementById("player");
+const videoSelect = document.getElementById("videoSelect");
 
+function authHeader() {
+  const token = document.getElementById("tokenInput").value.trim();
+  return { "Authorization": "Bearer " + token };
+}
 
-///////////////////////////////////////////////////////////////////////////////
-// ★★★ 2. DOM elements ★★★
-///////////////////////////////////////////////////////////////////////////////
-const player = document.getElementById('player');
-const videoSelect = document.getElementById('videoSelect');
-const durationLabel = document.getElementById('duration');
-const loading = document.getElementById('loading');
+// ========== 1. 查詢 DocumentReference ==========
+async function loadDocumentReference() {
+  const id = document.getElementById("docIdInput").value.trim();
+  const resultBox = document.getElementById("docResult");
+  resultBox.innerHTML = "查詢中...";
 
+  try {
+    const res = await fetch(`https://your-fhir-server/DocumentReference/${id}`, {
+      headers: authHeader()
+    });
 
-///////////////////////////////////////////////////////////////////////////////
-// ★★★ 3. 從 FHIR 查詢 DocumentReference ★★★
-///////////////////////////////////////////////////////////////////////////////
-async function loadDocumentReferences() {
-    loading.textContent = "讀取中...";
-
-    const url = `${FHIR_BASE}/DocumentReference?patient=${PATIENT_ID}`;
-
-    try {
-        const res = await fetch(url);
-
-        if (!res.ok) {
-            videoSelect.innerHTML = `<option>查詢失敗：${res.status}</option>`;
-            loading.textContent = "";
-            return;
-        }
-
-        const data = await res.json();
-
-        // 確保有 entry
-        if (!data.entry || data.entry.length === 0) {
-            videoSelect.innerHTML = `<option>無影片資料</option>`;
-            loading.textContent = "";
-            return;
-        }
-
-        videoSelect.innerHTML = ""; // 清空
-
-        data.entry.forEach((item, idx) => {
-            const doc = item.resource;
-            const videoUrl = doc.content?.[0]?.attachment?.url || "";
-
-            if (!videoUrl) return;
-
-            const opt = document.createElement("option");
-            opt.value = videoUrl;
-            opt.textContent = `影片 ${idx + 1} - ${doc.type?.coding?.[0]?.display || "未命名"}`;
-            videoSelect.appendChild(opt);
-        });
-
-        loading.textContent = "";
-
-        loadSelectedVideo(); // 預設載入第一個
-
-    } catch (err) {
-        console.error(err);
-        loading.textContent = "讀取錯誤";
+    if (!res.ok) {
+      resultBox.innerHTML = `<span style="color:red;">查詢失敗：${res.status}（Token 過期或權限不足）</span>`;
+      return;
     }
+
+    const doc = await res.json();
+    resultBox.innerHTML = "<b>查詢成功：</b><br><pre>" + JSON.stringify(doc, null, 2) + "</pre>";
+
+    // 從 content[].attachment.url 抓影片
+    const urls = doc.content
+      .map(c => c.attachment?.url)
+      .filter(u => !!u);
+
+    if (urls.length === 0) {
+      resultBox.innerHTML += "<br><span style='color:red;'>⚠ DocumentReference 中沒有可播放的影片 URL</span>";
+      return;
+    }
+
+    // 載入選單
+    videoSelect.innerHTML = "";
+    urls.forEach((u, i) => {
+      const op = document.createElement("option");
+      op.value = u;
+      op.textContent = "影片 " + (i+1);
+      videoSelect.appendChild(op);
+    });
+
+    document.getElementById("videoSection").style.display = "block";
+    document.getElementById("player").style.display = "block";
+    document.getElementById("durationRow").style.display = "block";
+    document.getElementById("seekRow").style.display = "block";
+
+    loadVideo();  // 預設播放第一部
+
+  } catch (e) {
+    resultBox.innerHTML = `<span style="color:red;">錯誤：${e}</span>`;
+  }
 }
 
+// ========== 2. 載入影片（以 Token 認證） ==========
+function loadVideo() {
+  const url = videoSelect.value;
 
-///////////////////////////////////////////////////////////////////////////////
-// ★★★ 4. 改變影片 ★★★
-///////////////////////////////////////////////////////////////////////////////
-function loadSelectedVideo() {
-    const url = videoSelect.value;
-    player.src = url;
-    durationLabel.textContent = "--:--";
+  // 影片需帶 Token → 使用 Blob URL
+  fetch(url, { headers: authHeader() })
+    .then(res => {
+      if (!res.ok) throw new Error("無法下載影片，Token 可能無效");
+      return res.blob();
+    })
+    .then(blob => {
+      player.src = URL.createObjectURL(blob);
+      document.getElementById("duration").textContent = "--:--";
+    })
+    .catch(err => alert("載入影片失敗：" + err.message));
 }
 
-// 當影片 metadata 載入時顯示時長
-player.addEventListener('loadedmetadata', () => {
-    const d = player.duration;
-    const min = Math.floor(d / 60);
-    const sec = Math.floor(d % 60).toString().padStart(2, '0');
-    durationLabel.textContent = `${min}:${sec}`;
+// 設定事件：讀到 metadata 時顯示時間
+player.addEventListener("loadedmetadata", () => {
+  const d = player.duration;
+  const min = Math.floor(d / 60);
+  const sec = Math.floor(d % 60).toString().padStart(2, "0");
+  document.getElementById("duration").textContent = `${min}:${sec}`;
 });
 
+// 下拉選單切換影片
+videoSelect.addEventListener("change", loadVideo);
 
-///////////////////////////////////////////////////////////////////////////////
-// ★★★ 5. 時間解析 (2:30 → 150 sec) ★★★
-///////////////////////////////////////////////////////////////////////////////
+// ========== 3. 格式化時間（mm:ss 或秒數） ==========
 function parseTime(input) {
-    if (input.includes(':')) {
-        const parts = input.split(':').map(Number);
-        if (parts.length === 2) return parts[0] * 60 + parts[1];
-        if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
-    }
-    return Number(input);
+  if (input.includes(":")) {
+    const p = input.split(":").map(Number);
+    if (p.length === 2) return p[0] * 60 + p[1];
+    if (p.length === 3) return p[0] * 3600 + p[1] * 60 + p[2];
+  }
+  return Number(input);
 }
 
+// ========== 4. 跳轉播放 ==========
 function seekTo() {
-    const input = document.getElementById('startInput').value.trim();
-    const t = parseTime(input);
-    if (!isNaN(t)) {
-        player.currentTime = t;
-        player.play();
-    } else {
-        alert('時間格式錯誤！');
-    }
+  const t = parseTime(document.getElementById("startInput").value.trim());
+  if (isNaN(t)) {
+    alert("時間格式錯誤！");
+    return;
+  }
+  player.currentTime = t;
+  player.play();
 }
-
-
-///////////////////////////////////////////////////////////////////////////////
-// ★★★ 6. 初始化：從 FHIR 載入影片列表 ★★★
-///////////////////////////////////////////////////////////////////////////////
-loadDocumentReferences();
-videoSelect.addEventListener('change', loadSelectedVideo);
-
 </script>
 </body>
 </html>
