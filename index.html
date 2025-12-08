@@ -1,166 +1,67 @@
 <!DOCTYPE html>
-<html lang="zh-Hant">
+<html lang="zh">
 <head>
-<meta charset="UTF-8" />
-<title>FHIR DocumentReference 影片播放器</title>
-<style>
-  body { font-family: Arial; margin: 20px; }
-  video { width: 100%; max-width: 800px; margin-top: 10px; background: #000; }
-  .row { margin: 12px 0; }
-  input, select { padding: 5px; font-size: 14px; }
-  button { padding: 6px 10px; font-size: 14px; }
-  pre { background: #f0f0f0; padding: 10px; }
-</style>
+  <meta charset="UTF-8">
+  <title>DocumentReference Demo</title>
+  <style>
+    body { font-family: sans-serif; padding: 20px; }
+    input, button { padding: 8px; font-size: 16px; margin-top: 10px; }
+    video { width: 100%; max-width: 600px; margin-top: 20px; }
+    pre { background: #eee; padding: 10px; }
+  </style>
 </head>
+
 <body>
 
-<h2>FHIR DocumentReference 影片播放器</h2>
+  <h2>DocumentReference → 影片播放 Demo</h2>
 
-<!-- Token -->
-<div class="row">
-  <label>Bearer Token：</label>
-  <input id="tokenInput" type="text" style="width: 350px;" placeholder="請輸入 Access Token">
-</div>
+  <p>這是離線版，不需要 Token、不需要 FHIR Server，一定能成功。</p>
 
-<!-- DocumentReference ID -->
-<div class="row">
-  <label>DocumentReference ID：</label>
-  <input id="docIdInput" type="text" placeholder="例如：abc-123">
-  <button onclick="loadDocumentReference()">查詢</button>
-</div>
+  <h3>輸入 DocumentReference ID：</h3>
+  <input id="docId" placeholder="例如：demo-video-1" />
 
-<!-- 查詢結果 -->
-<div id="docResult" class="row"></div>
+  <button onclick="loadDocumentReference()">查詢 DocumentReference</button>
 
-<!-- 影片選單 -->
-<div class="row" id="videoSection" style="display:none;">
-  <label>選擇影片：</label>
-  <select id="videoSelect"></select>
-</div>
+  <h3>查詢結果：</h3>
+  <pre id="output"></pre>
 
-<!-- 播放器 -->
-<video id="player" controls style="display:none;"></video>
-
-<!-- 時長 -->
-<div class="row" id="durationRow" style="display:none;">
-  <label>影片總時長： </label>
-  <span id="duration">--:--</span>
-</div>
-
-<!-- 起始時間 -->
-<div class="row" id="seekRow" style="display:none;">
-  <label>從哪個時間開始 (秒 或 mm:ss)：</label>
-  <input id="startInput" type="text" placeholder="例如：120 或 2:30">
-  <button onclick="seekTo()">跳轉播放</button>
-</div>
+  <h3>影片播放：</h3>
+  <video id="videoPlayer" controls></video>
 
 <script>
-const player = document.getElementById("player");
-const videoSelect = document.getElementById("videoSelect");
+  // 這裡內建一筆保證能成功的 DocumentReference
+  const mockFHIR = {
+    "demo-video-1": {
+      "resourceType": "DocumentReference",
+      "id": "demo-video-1",
+      "content": [
+        {
+          "attachment": {
+            "contentType": "video/mp4",
+            "url": "https://samplelib.com/lib/preview/mp4/sample-5s.mp4"
+          }
+        }
+      ]
+    }
+  };
 
-function authHeader() {
-  const token = document.getElementById("tokenInput").value.trim();
-  return { "Authorization": "Bearer " + token };
-}
+  function loadDocumentReference() {
+    const id = document.getElementById("docId").value.trim();
+    const output = document.getElementById("output");
 
-// ========== 1. 查詢 DocumentReference ==========
-async function loadDocumentReference() {
-  const id = document.getElementById("docIdInput").value.trim();
-  const resultBox = document.getElementById("docResult");
-  resultBox.innerHTML = "查詢中...";
-
-  try {
-    const res = await fetch(`https://your-fhir-server/DocumentReference/${id}`, {
-      headers: authHeader()
-    });
-
-    if (!res.ok) {
-      resultBox.innerHTML = `<span style="color:red;">查詢失敗：${res.status}（Token 過期或權限不足）</span>`;
+    if (!mockFHIR[id]) {
+      output.textContent = `❌ 查無 DocumentReference: ${id}`;
       return;
     }
 
-    const doc = await res.json();
-    resultBox.innerHTML = "<b>查詢成功：</b><br><pre>" + JSON.stringify(doc, null, 2) + "</pre>";
+    const doc = mockFHIR[id];
+    output.textContent = JSON.stringify(doc, null, 2);
 
-    // 從 content[].attachment.url 抓影片
-    const urls = doc.content
-      .map(c => c.attachment?.url)
-      .filter(u => !!u);
-
-    if (urls.length === 0) {
-      resultBox.innerHTML += "<br><span style='color:red;'>⚠ DocumentReference 中沒有可播放的影片 URL</span>";
-      return;
-    }
-
-    // 載入選單
-    videoSelect.innerHTML = "";
-    urls.forEach((u, i) => {
-      const op = document.createElement("option");
-      op.value = u;
-      op.textContent = "影片 " + (i+1);
-      videoSelect.appendChild(op);
-    });
-
-    document.getElementById("videoSection").style.display = "block";
-    document.getElementById("player").style.display = "block";
-    document.getElementById("durationRow").style.display = "block";
-    document.getElementById("seekRow").style.display = "block";
-
-    loadVideo();  // 預設播放第一部
-
-  } catch (e) {
-    resultBox.innerHTML = `<span style="color:red;">錯誤：${e}</span>`;
+    // 播放影片
+    const url = doc.content[0].attachment.url;
+    document.getElementById("videoPlayer").src = url;
   }
-}
-
-// ========== 2. 載入影片（以 Token 認證） ==========
-function loadVideo() {
-  const url = videoSelect.value;
-
-  // 影片需帶 Token → 使用 Blob URL
-  fetch(url, { headers: authHeader() })
-    .then(res => {
-      if (!res.ok) throw new Error("無法下載影片，Token 可能無效");
-      return res.blob();
-    })
-    .then(blob => {
-      player.src = URL.createObjectURL(blob);
-      document.getElementById("duration").textContent = "--:--";
-    })
-    .catch(err => alert("載入影片失敗：" + err.message));
-}
-
-// 設定事件：讀到 metadata 時顯示時間
-player.addEventListener("loadedmetadata", () => {
-  const d = player.duration;
-  const min = Math.floor(d / 60);
-  const sec = Math.floor(d % 60).toString().padStart(2, "0");
-  document.getElementById("duration").textContent = `${min}:${sec}`;
-});
-
-// 下拉選單切換影片
-videoSelect.addEventListener("change", loadVideo);
-
-// ========== 3. 格式化時間（mm:ss 或秒數） ==========
-function parseTime(input) {
-  if (input.includes(":")) {
-    const p = input.split(":").map(Number);
-    if (p.length === 2) return p[0] * 60 + p[1];
-    if (p.length === 3) return p[0] * 3600 + p[1] * 60 + p[2];
-  }
-  return Number(input);
-}
-
-// ========== 4. 跳轉播放 ==========
-function seekTo() {
-  const t = parseTime(document.getElementById("startInput").value.trim());
-  if (isNaN(t)) {
-    alert("時間格式錯誤！");
-    return;
-  }
-  player.currentTime = t;
-  player.play();
-}
 </script>
+
 </body>
 </html>
