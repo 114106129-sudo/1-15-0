@@ -2,110 +2,166 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="UTF-8" />
-<title>影片上傳＋播放系統</title>
+<title>學號登入影片系統</title>
 <style>
   body { font-family: Arial; margin: 20px; }
-  video { width: 100%; max-width: 800px; margin-top: 10px; background: black; }
-  .row { margin: 12px 0; }
-  input, select { padding: 5px; font-size: 14px; }
-  button { padding: 6px 10px; font-size: 14px; }
+  section { margin-bottom: 25px; padding: 15px; border: 1px solid #ccc; border-radius: 8px; }
+  video { width: 100%; max-width: 800px; margin-top: 10px; }
 </style>
 </head>
 <body>
 
-<h2>影片上傳 / 播放系統</h2>
+<h2>🎥 學號登入 + 上傳 + 播放 系統</h2>
 
-<!-- 上傳影片 -->
-<div class="row">
-  <label>上傳影片：</label>
-  <input type="file" id="uploadInput" accept="video/*">
-  <button onclick="uploadVideo()">加入播放器清單</button>
-</div>
+<!-- 1️⃣ 學號登入 -->
+<section id="loginSection">
+  <h3>登入系統</h3>
+  <label>請輸入學號：</label>
+  <input id="studentIdInput" type="text" placeholder="例如：411123456">
+  <button onclick="login()">登入</button>
+  <p id="loginMsg" style="color:red;"></p>
+</section>
 
-<!-- 影片選擇 -->
-<div class="row">
-  <label>選擇影片：</label>
-  <select id="videoList"></select>
-</div>
+<!-- 2️⃣ 影片上傳 -->
+<section id="uploadSection" style="display:none;">
+  <h3>上傳影片</h3>
+  <input type="file" id="fileInput" accept="video/mp4" />
+  <button onclick="uploadVideo()">開始上傳</button>
+  <p id="uploadStatus"></p>
+</section>
 
-<!-- 播放器 -->
-<video id="player" controls></video>
+<!-- 3️⃣ 影片選單 -->
+<section id="videoSelectSection" style="display:none;">
+  <h3>選擇影片播放</h3>
+  <label>影片列表：</label>
+  <select id="videoSelect"></select>
+</section>
 
-<!-- 時長 -->
-<div class="row">
-  <label>影片總時長：</label>
-  <span id="duration">--:--</span>
-</div>
+<!-- 4️⃣ 影片播放器 -->
+<section id="playerSection" style="display:none;">
+  <h3>播放器</h3>
+  <video id="player" controls></video>
 
-<!-- 起始時間 -->
-<div class="row">
-  <label>設定起始播放時間 (秒 或 mm:ss)：</label>
-  <input id="startInput" type="text" placeholder="120 或 2:30">
-  <button onclick="seekTo()">跳轉</button>
-</div>
+  <div>
+    <label>從時間開始播放 (秒 或 mm:ss)：</label>
+    <input id="startInput" type="text" placeholder="120 或 2:30">
+    <button onclick="seekTo()">跳轉</button>
+  </div>
+
+  <p>影片時長：<span id="duration">--:--</span></p>
+</section>
 
 <script>
-const player = document.getElementById("player");
-const videoList = document.getElementById("videoList");
-let videos = []; // 暫存影片 blob URL
+// 模擬後端資料庫：每個學號有自己的影片清單
+const userVideos = {};
 
-// 上傳影片
+// 學號登入
+function login() {
+  const id = document.getElementById("studentIdInput").value.trim();
+  const msg = document.getElementById("loginMsg");
+
+  if (!id) {
+    msg.textContent = "❌ 請輸入學號！";
+    return;
+  }
+
+  msg.textContent = "";
+  alert("登入成功：" + id);
+
+  if (!userVideos[id]) userVideos[id] = [];
+
+  window.currentId = id;
+
+  document.getElementById("loginSection").style.display = "none";
+  document.getElementById("uploadSection").style.display = "block";
+  document.getElementById("videoSelectSection").style.display = "block";
+  document.getElementById("playerSection").style.display = "block";
+
+  refreshVideoList();
+}
+
+// Google Drive 上傳（透過 iframe API）
 function uploadVideo() {
-  const file = document.getElementById("uploadInput").files[0];
-  if (!file) return alert("請選擇影片！");
+  const file = document.getElementById('fileInput').files[0];
+  const status = document.getElementById("uploadStatus");
 
-  const url = URL.createObjectURL(file);
+  if (!file) {
+    status.textContent = "❌ 請選擇影片！";
+    return;
+  }
 
-  // 加入清單
-  videos.push({ name: file.name, url });
+  const reader = new FileReader();
+  reader.onloadend = () => {
+    // ⚠️ 這裡假裝影片已成功上傳 Google Drive（你提供 API key 後可換成真上傳）
+    const fakeDriveId = "FAKE_" + Date.now(); // 模擬 Google Drive 檔案 ID
 
-  const option = document.createElement("option");
-  option.value = url;
-  option.textContent = file.name;
-  videoList.appendChild(option);
+    userVideos[currentId].push({
+      name: file.name,
+      driveId: fakeDriveId
+    });
 
-  // 自動播放剛上傳的影片
-  videoList.value = url;
-  loadVideo();
+    status.textContent = "✅ 上傳成功（模擬），已加入影片清單";
+    refreshVideoList();
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+// 更新影片下拉選單
+function refreshVideoList() {
+  const select = document.getElementById("videoSelect");
+  select.innerHTML = "";
+
+  userVideos[currentId].forEach(v => {
+    const option = document.createElement("option");
+    option.value = v.driveId;
+    option.textContent = v.name;
+    select.appendChild(option);
+  });
+
+  if (select.value) loadVideo();
+}
+
+// 模擬 Google Drive 播放網址
+function driveUrl(id) {
+  return `https://drive.google.com/uc?export=download&id=${id}`;
 }
 
 // 載入影片
-function loadVideo() {
-  player.src = videoList.value;
-  document.getElementById("duration").textContent = "--:--";
-}
-
-// 影片 metadata -> 顯示總時長
-player.addEventListener("loadedmetadata", () => {
+const player = document.getElementById('player');
+player.addEventListener('loadedmetadata', () => {
   const d = player.duration;
-  const m = Math.floor(d / 60);
-  const s = Math.floor(d % 60).toString().padStart(2, "0");
-  document.getElementById("duration").textContent = `${m}:${s}`;
+  const min = Math.floor(d / 60);
+  const sec = Math.floor(d % 60).toString().padStart(2, '0');
+  document.getElementById('duration').textContent = `${min}:${sec}`;
 });
 
-// 下拉切換影片
-videoList.addEventListener("change", loadVideo);
+function loadVideo() {
+  const id = document.getElementById("videoSelect").value;
+  player.src = driveUrl(id);
+}
 
-// 解析時間 mm:ss 或秒數
+document.getElementById("videoSelect").addEventListener("change", loadVideo);
+
+// 時間格式解析
 function parseTime(input) {
-  if (input.includes(":")) {
-    const p = input.split(":").map(Number);
-    if (p.length === 2) return p[0] * 60 + p[1];
+  if (input.includes(':')) {
+    const parts = input.split(':').map(Number);
+    if (parts.length === 2) return parts[0] * 60 + parts[1];
+    if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
   }
   return Number(input);
 }
 
 // 跳轉播放
 function seekTo() {
-  const t = parseTime(document.getElementById("startInput").value);
+  const t = parseTime(document.getElementById("startInput").value.trim());
   if (!isNaN(t)) {
     player.currentTime = t;
     player.play();
   } else {
-    alert("時間格式錯誤！");
+    alert("時間格式錯誤");
   }
 }
 </script>
-
 </body>
 </html>
