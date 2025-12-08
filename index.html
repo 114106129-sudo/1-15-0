@@ -3,25 +3,24 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>FHIR 多媒體案件管理系統 (v5)</title>
+    <title>FHIR 案件管理系統 (v7 自訂附件名稱版)</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     
     <style>
         body { background-color: #f8f9fa; font-family: 'Segoe UI', sans-serif; padding-bottom: 300px; }
-        .navbar { background-color: #4285f4; } /* Google Blue */
+        .navbar { background-color: #4285f4; } 
         
         .login-container { height: 80vh; display: flex; justify-content: center; align-items: center; }
         .login-card { width: 100%; max-width: 400px; border: none; box-shadow: 0 10px 30px rgba(0,0,0,0.15); }
 
-        /* 管理區域樣式 */
         .manage-area { background: #fff; border: 2px solid #4285f4; border-radius: 8px; padding: 20px; margin-top: 15px; position: relative; }
         .manage-area::before {
             content: ''; position: absolute; top: -10px; left: 50%; 
             border-width: 0 10px 10px 10px; border-color: transparent transparent #4285f4 transparent; border-style: solid;
         }
 
-        .media-item { border-bottom: 1px solid #eee; padding: 10px 0; display: flex; align-items: center; justify-content: space-between; }
+        .media-item { border-bottom: 1px solid #eee; padding: 12px 0; display: flex; align-items: center; justify-content: space-between; }
         .media-item:last-child { border-bottom: none; }
 
         .console-panel {
@@ -32,13 +31,15 @@
         }
         .log-entry { border-bottom: 1px solid #333; margin-bottom: 4px; }
         .d-none { display: none !important; }
+        
+        .btn-action { margin-right: 4px; }
     </style>
 </head>
 <body>
 
 <nav class="navbar navbar-expand-lg navbar-dark">
     <div class="container-fluid">
-        <a class="navbar-brand" href="#"><i class="fas fa-folder-open"></i> FHIR Case Manager</a>
+        <a class="navbar-brand" href="#"><i class="fas fa-folder-open"></i> FHIR Case Manager v7</a>
         <div class="d-flex align-items-center">
             <span id="navUserStatus" class="text-light me-3 small">訪客</span>
             <button id="navLogoutBtn" class="btn btn-light btn-sm d-none text-primary fw-bold" onclick="doLogout()">登出</button>
@@ -85,15 +86,12 @@
                         <input type="text" class="form-control" id="pIdInput" value="12345">
                     </div>
                     <div class="col-md-6">
-                        <label>案件描述</label>
+                        <label>案件總描述</label>
                         <input type="text" class="form-control" id="descInput" placeholder="例如: 2023/12/08 全身健檢紀錄">
                     </div>
                 </div>
-                <div class="alert alert-info small">
-                    <i class="fas fa-info-circle"></i> 建立案件後，您可以在「管理頁面」中加入多個影片或音檔。
-                </div>
                 <button type="button" class="btn btn-primary w-100 py-2" onclick="createNewCase()">
-                    <i class="fas fa-save"></i> 建立空案件並前往管理
+                    <i class="fas fa-save"></i> 建立並前往管理
                 </button>
             </div>
         </div>
@@ -115,9 +113,9 @@
                 <thead class="table-light">
                     <tr>
                         <th width="10%">狀態</th>
-                        <th>案件描述 (DocumentReference)</th>
-                        <th width="15%">附件數量</th>
-                        <th width="20%">操作</th>
+                        <th>案件描述 (Case Description)</th>
+                        <th width="15%">附件數</th>
+                        <th width="25%">操作</th>
                     </tr>
                 </thead>
                 <tbody id="resultList"></tbody>
@@ -125,8 +123,13 @@
         </div>
 
         <div id="manageSection" class="manage-area d-none">
-            <div class="d-flex justify-content-between align-items-center mb-3">
-                <h5 class="text-primary mb-0" id="manageTitle">案件內容管理</h5>
+            <div class="d-flex justify-content-between align-items-center mb-3 border-bottom pb-2">
+                <div>
+                    <h5 class="text-primary mb-0 d-inline-block" id="manageTitle">案件內容管理</h5>
+                    <button class="btn btn-sm btn-link text-decoration-none" onclick="editCurrentCaseDescription()">
+                        <i class="fas fa-pen"></i> 修改案件名稱
+                    </button>
+                </div>
                 <button class="btn btn-sm btn-outline-secondary" onclick="closeManager()">關閉</button>
             </div>
 
@@ -136,15 +139,18 @@
             </div>
 
             <div class="card mb-3">
-                <div class="card-header bg-light fw-bold">此案件的附件清單 (content[])</div>
-                <div class="card-body p-0" id="attachmentList">
-                    </div>
+                <div class="card-header bg-light fw-bold">附件清單 (Attachment List)</div>
+                <div class="card-body p-0" id="attachmentList"></div>
             </div>
 
             <div class="card bg-light border-0">
                 <div class="card-body">
-                    <label class="fw-bold mb-2"><i class="fas fa-plus-circle"></i> 增加附件至此案件</label>
+                    <label class="fw-bold mb-2"><i class="fas fa-plus-circle"></i> 增加附件</label>
                     
+                    <div class="mb-2">
+                        <input type="text" class="form-control" id="newMediaTitle" placeholder="請輸入附件標題 (例如: 左手X光, 手術錄影...)">
+                    </div>
+
                     <div class="btn-group w-100 mb-2" role="group">
                         <input type="radio" class="btn-check" name="addType" id="addUrl" checked onclick="toggleAddMode('url')">
                         <label class="btn btn-outline-primary btn-sm" for="addUrl">連結 (YouTube/Drive)</label>
@@ -174,8 +180,8 @@
 <script>
     let accessToken = null;
     let mockDB = [];
-    let currentCaseId = null; // 目前正在管理的案件 ID
-    const STORAGE_KEY = 'fhir_case_db_v5';
+    let currentCaseId = null; 
+    const STORAGE_KEY = 'fhir_case_db_v7'; 
 
     function log(msg, type='info') {
         const div = document.getElementById('consoleOutput');
@@ -184,7 +190,6 @@
         div.scrollTop = div.scrollHeight;
     }
 
-    // --- Auth & Init ---
     function doLogin() {
         accessToken = "Bearer-Token-JWT";
         const saved = localStorage.getItem(STORAGE_KEY);
@@ -194,14 +199,14 @@
         document.getElementById('mainSystemSection').classList.remove('d-none');
         document.getElementById('navUserStatus').innerText = "Dr.Wang (已授權)";
         document.getElementById('navLogoutBtn').classList.remove('d-none');
-        log(`登入成功。Authorization: ${accessToken}`, 'auth');
+        log(`登入成功。`, 'auth');
         switchPage('upload');
     }
 
     function doLogout() {
         accessToken = null;
         mockDB = [];
-        location.reload(); // 簡單重整以清空狀態
+        location.reload();
     }
 
     function switchPage(page) {
@@ -214,7 +219,7 @@
         closeManager();
     }
 
-    // --- 1. 建立案件 (DocumentReference Shell) ---
+    // --- 1. 建立案件 ---
     function createNewCase() {
         if (!accessToken) return alert("請先登入");
         const pId = document.getElementById('pIdInput').value;
@@ -225,23 +230,21 @@
             patientId: pId,
             description: desc || "未命名案件",
             status: 'current',
-            content: [] // 重點：這是一個陣列，可以放多個附件
+            content: [] 
         };
 
         mockDB.push(newCase);
         updateStorage();
-        log(`POST /DocumentReference (New Case ID: ${newCase.id})`, 'api');
+        log(`POST /DocumentReference (New Case)`, 'api');
         
-        alert("案件建立成功！現在請加入影片或錄音。");
+        alert("案件建立成功！");
         document.getElementById('searchId').value = pId;
         switchPage('query');
         runQuery();
-        
-        // 自動打開管理介面
         openManager(newCase.id);
     }
 
-    // --- 2. 查詢案件列表 ---
+    // --- 2. 查詢 ---
     function runQuery() {
         if (!accessToken) return;
         const pId = document.getElementById('searchId').value;
@@ -266,10 +269,13 @@
                     <td>${c.description}</td>
                     <td>${badge}</td>
                     <td>
-                        <button class="btn btn-sm btn-outline-primary" onclick="openManager(${c.id})">
-                            <i class="fas fa-folder-open"></i> 管理/調閱
+                        <button class="btn btn-sm btn-outline-primary btn-action" onclick="openManager(${c.id})" title="管理內容">
+                            <i class="fas fa-folder-open"></i> 管理
                         </button>
-                        <button class="btn btn-sm btn-outline-danger" onclick="deleteCase(${c.id})">
+                        <button class="btn btn-sm btn-outline-warning btn-action" onclick="editCaseDescription(${c.id})" title="修改描述">
+                            <i class="fas fa-edit"></i>
+                        </button>
+                        <button class="btn btn-sm btn-outline-danger btn-action" onclick="deleteCase(${c.id})" title="刪除案件">
                             <i class="fas fa-trash"></i>
                         </button>
                     </td>
@@ -278,18 +284,15 @@
         });
     }
 
-    // --- 3. 案件詳細管理 (核心功能) ---
+    // --- 3. 案件管理 ---
     function openManager(caseId) {
         currentCaseId = caseId;
         const c = mockDB.find(r => r.id === caseId);
         if(!c) return;
 
         document.getElementById('manageSection').classList.remove('d-none');
-        document.getElementById('manageTitle').innerText = `正在管理: ${c.description}`;
-        
+        updateManagerTitle(c.description);
         renderAttachmentList(c);
-        
-        // 捲動到管理區
         document.getElementById('manageSection').scrollIntoView({behavior: 'smooth'});
     }
 
@@ -299,38 +302,75 @@
         currentCaseId = null;
     }
 
+    function updateManagerTitle(desc) {
+        document.getElementById('manageTitle').innerText = `正在管理: ${desc}`;
+    }
+
     function renderAttachmentList(c) {
         const list = document.getElementById('attachmentList');
         list.innerHTML = "";
 
         if(c.content.length === 0) {
-            list.innerHTML = "<div class='p-3 text-center text-muted'>此案件尚無附件，請由下方新增。</div>";
+            list.innerHTML = "<div class='p-3 text-center text-muted'>此案件尚無附件。</div>";
             return;
         }
 
         c.content.forEach((item, index) => {
             let icon = item.type === 'audio' ? '<i class="fas fa-music text-danger"></i>' : '<i class="fas fa-video text-primary"></i>';
             let source = item.isLink ? '(連結)' : '(檔案)';
+            // 這裡顯示 title 
+            let displayName = item.title || `附件 #${index+1}`;
             
             list.innerHTML += `
                 <div class="media-item px-3">
-                    <div>
-                        ${icon} <strong>附件 #${index+1}</strong> <span class="text-muted small">${source}</span>
+                    <div style="flex-grow: 1;">
+                        ${icon} <strong>${displayName}</strong> <span class="text-muted small ms-2">${source}</span>
                     </div>
                     <div>
-                        <button class="btn btn-sm btn-success me-1" onclick="playItem(${index})">
-                            <i class="fas fa-play"></i> 播放
-                        </button>
-                        <button class="btn btn-sm btn-danger" onclick="deleteItem(${index})">
-                            <i class="fas fa-minus-circle"></i> 移除
-                        </button>
+                        <button class="btn btn-sm btn-success me-1" onclick="playItem(${index})"><i class="fas fa-play"></i></button>
+                        <button class="btn btn-sm btn-warning me-1" onclick="editItemTitle(${index})" title="修改標題"><i class="fas fa-pen"></i></button>
+                        <button class="btn btn-sm btn-danger" onclick="deleteItem(${index})" title="移除"><i class="fas fa-minus-circle"></i></button>
                     </div>
                 </div>
             `;
         });
     }
 
-    // --- 4. 增加附件 (Add Item to Array) ---
+    // --- 4. 修改案件描述 ---
+    function editCaseDescription(id) {
+        const c = mockDB.find(r => r.id === id);
+        if (!c) return;
+        const newDesc = prompt("請輸入新的案件描述:", c.description);
+        if (newDesc !== null && newDesc.trim() !== "" && newDesc !== c.description) {
+            c.description = newDesc;
+            updateStorage();
+            log(`PUT /DocumentReference/${id} (Update Case Desc)`, 'api');
+            runQuery();
+            if (currentCaseId === id) updateManagerTitle(newDesc);
+        }
+    }
+
+    function editCurrentCaseDescription() {
+        if (currentCaseId) editCaseDescription(currentCaseId);
+    }
+
+    // --- 5. 修改附件標題 (NEW) ---
+    function editItemTitle(index) {
+        const c = mockDB.find(r => r.id === currentCaseId);
+        if(!c) return;
+        
+        const oldTitle = c.content[index].title || `附件 #${index+1}`;
+        const newTitle = prompt("請輸入新的附件標題:", oldTitle);
+        
+        if (newTitle !== null && newTitle.trim() !== "") {
+            c.content[index].title = newTitle;
+            updateStorage();
+            log(`PUT /DocumentReference/${c.id} (Rename Attachment)`, 'api');
+            renderAttachmentList(c); // 重新渲染列表
+        }
+    }
+
+    // --- 6. 增加/移除 附件 ---
     function toggleAddMode(mode) {
         if(mode === 'url') {
             document.getElementById('addUrlArea').classList.remove('d-none');
@@ -345,21 +385,22 @@
         const c = mockDB.find(r => r.id === currentCaseId);
         if(!c) return;
 
+        const titleInput = document.getElementById('newMediaTitle');
+        const customTitle = titleInput.value.trim();
+        
         const isUrlMode = document.getElementById('addUrl').checked;
-        let newItem = { type: 'video', content: '', isLink: false };
+        let newItem = { type: 'video', content: '', isLink: false, title: customTitle };
 
         if(isUrlMode) {
             const url = document.getElementById('newMediaUrl').value.trim();
             if(!url) return alert("請輸入連結");
-            
             newItem.isLink = true;
             
-            // 處理 YouTube / Drive / MP4
             if (url.includes('youtube.com') || url.includes('youtu.be')) {
                 const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|&v=)([^#&?]*).*/;
                 const match = url.match(regExp);
                 if (match && match[2].length === 11) newItem.content = "https://www.youtube.com/embed/" + match[2];
-                else return alert("無效的 YouTube 網址");
+                else return alert("無效 YouTube");
             } else if (url.includes('drive.google.com')) {
                 newItem.content = url.replace('/view', '/preview');
             } else {
@@ -369,7 +410,7 @@
             const fileInput = document.getElementById('newMediaFile');
             if(!fileInput.files[0]) return alert("請選擇檔案");
             const file = fileInput.files[0];
-            if(file.size > 5 * 1024 * 1024) return alert("檔案過大 (>5MB)");
+            if(file.size > 5 * 1024 * 1024) return alert("檔案 > 5MB");
             
             newItem.type = file.type.includes('audio') ? 'audio' : 'video';
             newItem.isLink = false;
@@ -380,44 +421,43 @@
                 pushAndSave(c, newItem);
             };
             reader.readAsDataURL(file);
-            return; // 等待讀取
+            return;
         }
-
         pushAndSave(c, newItem);
     }
 
     function pushAndSave(caseObj, item) {
+        // 如果沒有輸入標題，自動給一個預設名稱
+        if (!item.title) {
+            item.title = `附件 #${caseObj.content.length + 1}`;
+        }
+
         caseObj.content.push(item);
         updateStorage();
-        log(`PUT /DocumentReference/${caseObj.id} (Append Item)`, 'api');
-        
-        // 重整介面
+        log(`PUT /DocumentReference/${caseObj.id} (Add Attachment)`, 'api');
         renderAttachmentList(caseObj);
-        runQuery(); // 更新外層列表的計數
+        runQuery();
         
-        // 清空輸入
+        // 清空輸入欄位
         document.getElementById('newMediaUrl').value = "";
         document.getElementById('newMediaFile').value = "";
+        document.getElementById('newMediaTitle').value = ""; // 清空標題
     }
 
-    // --- 5. 移除附件 (Remove Item from Array) ---
     function deleteItem(index) {
         const c = mockDB.find(r => r.id === currentCaseId);
         if(!c) return;
-        if(!confirm("確定移除此附件嗎？")) return;
-
-        c.content.splice(index, 1); // 從陣列中刪除
+        if(!confirm("確定移除此附件？")) return;
+        c.content.splice(index, 1);
         updateStorage();
-        log(`PUT /DocumentReference/${c.id} (Remove Item)`, 'api');
-        
+        log(`PUT /DocumentReference/${c.id} (Remove Attachment)`, 'api');
         renderAttachmentList(c);
         runQuery();
         stopPlay();
     }
 
-    // --- 刪除整個案件 ---
     function deleteCase(id) {
-        if(!confirm("警告：這會刪除整個案件及其所有附件！確定嗎？")) return;
+        if(!confirm("警告：這會刪除整個案件！")) return;
         mockDB = mockDB.filter(r => r.id !== id);
         updateStorage();
         log(`DELETE /DocumentReference/${id}`, 'api');
@@ -425,14 +465,12 @@
         if(currentCaseId === id) closeManager();
     }
 
-    // --- 播放邏輯 ---
+    // --- Playback ---
     function playItem(index) {
         const c = mockDB.find(r => r.id === currentCaseId);
         const item = c.content[index];
         const container = document.getElementById('mediaContainer');
-        const box = document.getElementById('playerBox');
-
-        box.classList.remove('d-none');
+        document.getElementById('playerBox').classList.remove('d-none');
         
         if (item.isLink) {
             container.innerHTML = `<iframe src="${item.content}" width="100%" height="300" frameborder="0" allow="autoplay; encrypted-media" allowfullscreen></iframe>`;
