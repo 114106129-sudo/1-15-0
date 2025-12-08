@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>FHIR 醫療影片管理系統</title>
+    <title>FHIR 多媒體管理系統 (Video/Audio)</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     
@@ -12,16 +12,22 @@
         .navbar { background-color: #2c3e50; }
         .card { border: none; box-shadow: 0 4px 6px rgba(0,0,0,0.1); margin-bottom: 20px; }
         .card-header { background-color: #34495e; color: white; font-weight: bold; }
-        .btn-primary { background-color: #3498db; border: none; }
-        .btn-primary:hover { background-color: #2980b9; }
-        .video-container { position: relative; width: 100%; background: black; text-align: center; }
+        
+        /* 播放器容器 */
+        .media-container { 
+            position: relative; width: 100%; background: black; 
+            text-align: center; min-height: 300px; display: flex; 
+            align-items: center; justify-content: center;
+        }
         video { max-width: 100%; max-height: 500px; }
         
-        /* 狀態切換顯示 */
+        /* 音訊模式的樣式 */
+        .audio-mode { background: #2c3e50; }
+        .audio-icon { font-size: 5rem; color: white; margin-bottom: 20px; }
+
         .page-section { display: none; }
         .active-section { display: block; }
         
-        /* 模擬 Loading */
         .loading-overlay {
             position: fixed; top: 0; left: 0; width: 100%; height: 100%;
             background: rgba(255,255,255,0.8); z-index: 9999;
@@ -33,181 +39,111 @@
 
 <nav class="navbar navbar-expand-lg navbar-dark">
     <div class="container-fluid">
-        <a class="navbar-brand" href="#"><i class="fas fa-file-medical-alt"></i> FHIR Video Manager</a>
-        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
-            <span class="navbar-toggler-icon"></span>
-        </button>
-        <div class="collapse navbar-collapse" id="navbarNav">
-            <ul class="navbar-nav me-auto">
-                <li class="nav-item">
-                    <a class="nav-link" href="#" onclick="showSection('uploadSection')">影片上傳</a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link" href="#" onclick="showSection('querySection')">查詢與調閱</a>
-                </li>
-            </ul>
+        <a class="navbar-brand" href="#"><i class="fas fa-file-medical-alt"></i> FHIR Media Manager</a>
+        <div class="d-flex align-items-center">
             <span class="navbar-text text-light me-3" id="userInfo">未登入</span>
             <button class="btn btn-outline-light btn-sm" id="authBtn" onclick="toggleAuth()">登入 (OAuth2)</button>
         </div>
     </div>
 </nav>
 
-<div class="loading-overlay" id="loadingSpinner">
-    <div class="spinner-border text-primary" role="status">
-        <span class="visually-hidden">Loading...</span>
+<div class="container mt-3">
+    <div class="btn-group w-100 mb-3" role="group">
+        <button type="button" class="btn btn-outline-primary" onclick="showSection('uploadSection')"><i class="fas fa-upload"></i> 上傳檔案</button>
+        <button type="button" class="btn btn-outline-primary" onclick="showSection('querySection')"><i class="fas fa-search"></i> 查詢紀錄</button>
     </div>
-</div>
 
-<div class="container mt-4">
+    <div class="loading-overlay" id="loadingSpinner">
+        <div class="spinner-border text-primary" role="status"></div>
+    </div>
 
     <div id="loginAlert" class="alert alert-warning text-center">
-        請先點擊右上角「登入」以獲取 OAuth2 Access Token 才能使用系統。
+        <i class="fas fa-exclamation-triangle"></i> 系統處於保護模式，請點擊右上角「登入」以模擬 OAuth2 驗證。
     </div>
 
     <div id="uploadSection" class="page-section">
-        <div class="row justify-content-center">
-            <div class="col-md-8">
-                <div class="card">
-                    <div class="card-header"><i class="fas fa-upload"></i> 上傳手術/檢查影片</div>
-                    <div class="card-body">
-                        <form id="uploadForm">
-                            <div class="mb-3">
-                                <label class="form-label">病人 ID (Patient Resource ID)</label>
-                                <input type="text" class="form-control" id="uploadPatientId" placeholder="例如: 12345" value="12345">
-                            </div>
-                            <div class="mb-3">
-                                <label class="form-label">影片類別 (LOINC Code)</label>
-                                <select class="form-select" id="videoType">
-                                    <option value="72170-3">手術影片 (Surgery video)</option>
-                                    <option value="VIDEO-REHAB">復健紀錄 (Rehab video)</option>
-                                    <option value="VIDEO-ENDO">內視鏡檢查 (Endoscopy)</option>
-                                </select>
-                            </div>
-                            <div class="mb-3">
-                                <label class="form-label">影片檔案 (MP4)</label>
-                                <input type="file" class="form-control" id="videoFile" accept="video/mp4">
-                                <div class="form-text">支援格式: .mp4 (最大 500MB)</div>
-                            </div>
-                            <div class="mb-3">
-                                <label class="form-label">描述/備註</label>
-                                <textarea class="form-control" id="videoDesc" rows="2" placeholder="例如: 左肩關節鏡手術紀錄"></textarea>
-                            </div>
-                            <button type="button" class="btn btn-primary w-100" onclick="handleUpload()">
-                                <i class="fas fa-cloud-upload-alt"></i> 開始上傳並建立 FHIR DocumentReference
-                            </button>
-                        </form>
+        <div class="card">
+            <div class="card-header">上傳多媒體檔案 (DocumentReference)</div>
+            <div class="card-body">
+                <form id="uploadForm">
+                    <div class="mb-3">
+                        <label class="form-label">病人 ID</label>
+                        <input type="text" class="form-control" id="uploadPatientId" value="12345">
                     </div>
-                </div>
+                    <div class="mb-3">
+                        <label class="form-label">檔案類別</label>
+                        <select class="form-select" id="videoType">
+                            <option value="72170-3">手術影片 (Video)</option>
+                            <option value="Audio-Record">問診錄音 (Audio)</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">選擇檔案 (MP4 / MP3)</label>
+                        <input type="file" class="form-control" id="mediaFile" accept="video/mp4, audio/*">
+                        <div class="form-text">支援格式: MP4 (影片), MP3/WAV (錄音)</div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">描述</label>
+                        <input type="text" class="form-control" id="videoDesc" placeholder="例如: 門診對話錄音">
+                    </div>
+                    <button type="button" class="btn btn-primary w-100" onclick="handleUpload()">上傳</button>
+                </form>
             </div>
         </div>
     </div>
 
     <div id="querySection" class="page-section">
         <div class="card">
-            <div class="card-header"><i class="fas fa-search"></i> 影片調閱查詢</div>
+            <div class="card-header">查詢清單</div>
             <div class="card-body">
                 <div class="input-group mb-3">
-                    <span class="input-group-text">病人 ID</span>
-                    <input type="text" class="form-control" id="searchPatientId" placeholder="輸入病人編號..." value="12345">
-                    <button class="btn btn-primary" onclick="searchVideos()">查詢 (GET DocumentReference)</button>
+                    <input type="text" class="form-control" id="searchPatientId" value="12345">
+                    <button class="btn btn-secondary" onclick="searchMedia()">查詢</button>
                 </div>
-
-                <div class="table-responsive">
-                    <table class="table table-hover align-middle">
-                        <thead class="table-light">
-                            <tr>
-                                <th>日期</th>
-                                <th>類別</th>
-                                <th>描述</th>
-                                <th>格式/大小</th>
-                                <th>操作</th>
-                            </tr>
-                        </thead>
-                        <tbody id="resultTableBody">
-                            <tr><td colspan="5" class="text-center text-muted">請輸入病人 ID 進行查詢</td></tr>
-                        </tbody>
-                    </table>
-                </div>
+                <table class="table table-hover">
+                    <thead>
+                        <tr>
+                            <th>類型</th>
+                            <th>描述</th>
+                            <th>格式</th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+                    <tbody id="resultTableBody"></tbody>
+                </table>
             </div>
         </div>
     </div>
 
     <div id="playerSection" class="page-section">
-        <button class="btn btn-secondary mb-3" onclick="showSection('querySection')">
-            <i class="fas fa-arrow-left"></i> 返回清單
-        </button>
+        <button class="btn btn-light mb-2" onclick="showSection('querySection')">返回</button>
         <div class="card">
-            <div class="card-header d-flex justify-content-between align-items-center">
-                <span id="playerTitle">影片播放</span>
-                <span class="badge bg-info text-dark" id="playerPatientInfo">Patient: ---</span>
-            </div>
+            <div class="card-header" id="playerTitle">播放器</div>
             <div class="card-body p-0">
-                <div class="video-container">
-                    <video id="mainVideoPlayer" controls>
-                        您的瀏覽器不支援 HTML5 影片標籤。
-                    </video>
-                </div>
-                <div class="p-3">
-                    <h5>FHIR Metadata:</h5>
-                    <pre class="bg-light p-2 border rounded" id="metaDisplay" style="font-size: 0.85rem;"></pre>
-                    
-                    <div class="input-group mt-3" style="max-width: 300px;">
-                        <span class="input-group-text">跳轉至(秒)</span>
-                        <input type="number" class="form-control" id="seekTime" value="0">
-                        <button class="btn btn-outline-secondary" onclick="seekVideo()">Go</button>
+                <div id="mediaContainer" class="media-container">
                     </div>
+                <div class="p-3">
+                    <pre class="bg-light p-2 border" id="metaDisplay" style="font-size: 0.8rem;"></pre>
                 </div>
             </div>
         </div>
     </div>
-
 </div>
 
 <script>
-    // --- 全域變數與 Mock Data ---
-    let accessToken = null; // 模擬 OAuth2 Token
-    
-    // 模擬後端資料庫 (FHIR Server + Cloud Storage)
-    // 預設一筆資料供測試
-    let mockFHIRDatabase = [
-        {
-            resourceType: "DocumentReference",
-            id: "doc-ref-001",
-            status: "current",
-            type: {
-                coding: [{ system: "http://loinc.org", code: "72170-3", display: "Surgery video" }]
-            },
-            subject: { reference: "Patient/12345" },
-            date: "2023-12-08T10:30:00+08:00",
-            description: "示範：腹腔鏡手術模擬影片",
-            content: [
-                {
-                    attachment: {
-                        contentType: "video/mp4",
-                        // 使用公開的測試影片 URL
-                        url: "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4",
-                        size: 150000000,
-                        title: "Laparoscopic_Surgery_Demo.mp4"
-                    }
-                }
-            ]
-        }
-    ];
+    let accessToken = null;
+    let mockDB = []; // 模擬資料庫
 
-    // --- 1. 介面與權限控制 ---
-
+    // --- 初始化與權限 ---
     function toggleAuth() {
         if (!accessToken) {
-            // 模擬登入成功
-            accessToken = "eyJhbGciOiJIUzI1Ni... (Mock OAuth2 Token)";
-            document.getElementById('userInfo').innerText = "王大明 醫師";
+            accessToken = "mock-token-123";
+            document.getElementById('userInfo').innerText = "已登入: 王醫師";
             document.getElementById('authBtn').innerText = "登出";
             document.getElementById('authBtn').classList.replace('btn-outline-light', 'btn-danger');
             document.getElementById('loginAlert').style.display = 'none';
-            // 預設進入上傳頁
             showSection('uploadSection');
         } else {
-            // 登出
             accessToken = null;
             document.getElementById('userInfo').innerText = "未登入";
             document.getElementById('authBtn').innerText = "登入 (OAuth2)";
@@ -217,180 +153,118 @@
         }
     }
 
-    function showSection(sectionId) {
-        if (!accessToken) {
-            alert("權限錯誤：請先登入 (Missing Bearer Token)");
-            return;
-        }
+    function showSection(id) {
+        if (!accessToken) return alert("請先登入！");
         document.querySelectorAll('.page-section').forEach(el => el.classList.remove('active-section'));
-        document.getElementById(sectionId).classList.add('active-section');
+        document.getElementById(id).classList.add('active-section');
     }
 
-    // --- 2. 影片上傳邏輯 (FR-01, FR-02) ---
-
+    // --- 上傳邏輯 (修正版) ---
     async function handleUpload() {
-        if (!accessToken) return alert("請先登入");
-
-        const fileInput = document.getElementById('videoFile');
+        const fileInput = document.getElementById('mediaFile');
         const patientId = document.getElementById('uploadPatientId').value;
         const desc = document.getElementById('videoDesc').value;
-        const typeSelect = document.getElementById('videoType');
         
-        if (!fileInput.files[0] || !patientId) {
-            alert("請填寫完整資訊並選擇檔案");
-            return;
-        }
+        if (!fileInput.files[0]) return alert("請選擇檔案");
 
         const file = fileInput.files[0];
-        
-        // 顯示 Loading
         document.getElementById('loadingSpinner').style.display = 'flex';
 
-        try {
-            // 步驟 A: 模擬上傳到 Cloud Storage (FR-01)
-            // 實際專案會是 fetch('https://storage.googleapis.com/...', { method: 'PUT', body: file })
-            await new Promise(r => setTimeout(r, 1500)); // 假裝上傳花了 1.5 秒
-            
-            // 為了 Demo，我們使用一個假的 URL (如果有選檔案，但在瀏覽器端我們無法真的生成可存取的 URL 給別人，
-            // 這裡為了演示播放，若您上傳真的檔案，會生成一個本機 Blob URL，若沒選則用假圖)
-            const cloudStorageUrl = URL.createObjectURL(file); 
+        // 模擬上傳延遲
+        await new Promise(r => setTimeout(r, 1000));
 
-            // 步驟 B: 建立 FHIR DocumentReference (FR-02)
-            const fhirResource = {
-                resourceType: "DocumentReference",
-                id: "doc-ref-" + Date.now(),
-                status: "current",
-                type: {
-                    coding: [{ 
-                        system: "http://loinc.org", 
-                        code: typeSelect.value, 
-                        display: typeSelect.options[typeSelect.selectedIndex].text 
-                    }]
-                },
-                subject: { reference: "Patient/" + patientId },
-                date: new Date().toISOString(),
-                description: desc,
-                content: [
-                    {
-                        attachment: {
-                            contentType: file.type,
-                            url: cloudStorageUrl, // 這裡是重點：metadata 存的是 storage 的 URL
-                            size: file.size,
-                            title: file.name
-                        }
-                    }
-                ]
-            };
+        // 建立 FHIR DocumentReference
+        const resource = {
+            resourceType: "DocumentReference",
+            id: "doc-" + Date.now(),
+            status: "current",
+            subject: { reference: "Patient/" + patientId },
+            date: new Date().toISOString(),
+            description: desc || file.name,
+            content: [{
+                attachment: {
+                    contentType: file.type, // 自動抓取: video/mp4 或 audio/mpeg
+                    url: URL.createObjectURL(file), 
+                    size: file.size,
+                    title: file.name
+                }
+            }]
+        };
 
-            // 步驟 C: 模擬 POST 到 FHIR Server
-            // 實際專案：fetch('https://fhir-server/DocumentReference', { method: 'POST', body: JSON.stringify(fhirResource), headers: { Authorization: accessToken } })
-            mockFHIRDatabase.unshift(fhirResource); // 存入假資料庫
-
-            console.log("FHIR Resource Created:", fhirResource);
-            alert("上傳成功！已建立 DocumentReference。");
-            
-            // 清空表單並跳轉到查詢
-            document.getElementById('uploadForm').reset();
-            document.getElementById('searchPatientId').value = patientId;
-            showSection('querySection');
-            searchVideos(); // 自動查詢剛上傳的
-
-        } catch (e) {
-            console.error(e);
-            alert("上傳失敗");
-        } finally {
-            document.getElementById('loadingSpinner').style.display = 'none';
-        }
+        mockDB.unshift(resource);
+        document.getElementById('loadingSpinner').style.display = 'none';
+        alert("上傳成功！格式: " + file.type);
+        
+        document.getElementById('uploadForm').reset();
+        document.getElementById('searchPatientId').value = patientId;
+        showSection('querySection');
+        searchMedia();
     }
 
-    // --- 3. 查詢邏輯 (FR-03, FR-05) ---
-
-    async function searchVideos() {
-        if (!accessToken) return alert("請先登入");
-        
+    // --- 查詢邏輯 ---
+    function searchMedia() {
         const pId = document.getElementById('searchPatientId').value;
+        const results = mockDB.filter(d => d.subject.reference.includes(pId));
         const tbody = document.getElementById('resultTableBody');
-        tbody.innerHTML = '<tr><td colspan="5" class="text-center">查詢中...</td></tr>';
+        tbody.innerHTML = "";
 
-        // 模擬 API 延遲
-        await new Promise(r => setTimeout(r, 500));
-
-        // 模擬 FHIR 查詢參數: GET /DocumentReference?patient=Patient/{pId}
-        const results = mockFHIRDatabase.filter(doc => 
-            doc.subject.reference.includes(pId) || doc.subject.reference === pId
-        );
-
-        tbody.innerHTML = '';
-        if (results.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted">查無資料</td></tr>';
+        if(results.length === 0) {
+            tbody.innerHTML = "<tr><td colspan='4' class='text-center'>無資料 (請先上傳)</td></tr>";
             return;
         }
 
         results.forEach(doc => {
-            const attachment = doc.content[0].attachment;
-            const dateStr = new Date(doc.date).toLocaleString();
-            const typeStr = doc.type.coding[0].display;
-            const sizeMB = (attachment.size / (1024*1024)).toFixed(2);
+            const att = doc.content[0].attachment;
+            const isAudio = att.contentType.includes('audio');
+            const icon = isAudio ? '<i class="fas fa-music text-info"></i>' : '<i class="fas fa-video text-success"></i>';
             
-            // 將整筆 Resource 轉成字串藏在按鈕 data 屬性中，方便播放時讀取
+            // 將資料存入按鈕
             const dataStr = encodeURIComponent(JSON.stringify(doc));
 
-            const row = `
+            tbody.innerHTML += `
                 <tr>
-                    <td>${dateStr}</td>
-                    <td><span class="badge bg-secondary">${typeStr}</span></td>
-                    <td>${doc.description || attachment.title}</td>
-                    <td><small>MP4 / ${sizeMB} MB</small></td>
-                    <td>
-                        <button class="btn btn-sm btn-success" onclick="playVideo('${dataStr}')">
-                            <i class="fas fa-play"></i> 播放
-                        </button>
-                    </td>
+                    <td>${icon}</td>
+                    <td>${doc.description}</td>
+                    <td>${att.contentType}</td>
+                    <td><button class="btn btn-sm btn-primary" onclick="playMedia('${dataStr}')">播放</button></td>
                 </tr>
             `;
-            tbody.innerHTML += row;
         });
     }
 
-    // --- 4. 播放邏輯 (FR-04) ---
-
-    function playVideo(encodedJson) {
+    // --- 播放邏輯 (自動切換 Video/Audio 介面) ---
+    function playMedia(encodedJson) {
         const doc = JSON.parse(decodeURIComponent(encodedJson));
-        const attachment = doc.content[0].attachment;
+        const att = doc.content[0].attachment;
+        const container = document.getElementById('mediaContainer');
+        const isAudio = att.contentType.includes('audio');
 
-        // 設定播放器 UI
-        document.getElementById('playerTitle').innerText = doc.description || attachment.title;
-        document.getElementById('playerPatientInfo').innerText = doc.subject.reference;
-        
-        // 設定 <video> src
-        const videoEl = document.getElementById('mainVideoPlayer');
-        videoEl.src = attachment.url;
-        
-        // 顯示原始 FHIR JSON (供開發者/醫療人員確認 Metadata)
+        document.getElementById('playerTitle').innerText = doc.description;
         document.getElementById('metaDisplay').innerText = JSON.stringify(doc, null, 2);
 
-        showSection('playerSection');
-        
-        // 自動播放 (部分瀏覽器可能阻擋)
-        videoEl.play().catch(e => console.log("Autoplay blocked", e));
-    }
-
-    function seekVideo() {
-        const seconds = document.getElementById('seekTime').value;
-        const videoEl = document.getElementById('mainVideoPlayer');
-        if (videoEl) {
-            videoEl.currentTime = seconds;
-            videoEl.play();
+        if (isAudio) {
+            // 音訊模式 UI
+            container.className = "media-container audio-mode";
+            container.innerHTML = `
+                <div>
+                    <div class="audio-icon"><i class="fas fa-microphone-lines"></i></div>
+                    <audio controls autoplay src="${att.url}" style="width: 300px;"></audio>
+                </div>
+            `;
+        } else {
+            // 影片模式 UI
+            container.className = "media-container";
+            container.innerHTML = `
+                <video controls autoplay src="${att.url}" style="max-height: 400px;"></video>
+            `;
         }
+
+        showSection('playerSection');
     }
 
     // 初始狀態
-    toggleAuth(); // 預設執行一次 toggleAuth 會變成 "未登入" 狀態，因為初始 accessToken 為 null
-    // 為了演示方便，這裡手動讓它變成"未登入"狀態，由使用者點擊登入
-    accessToken = null;
-    showSection('none'); // 隱藏所有內容直到登入
-    document.getElementById('loginAlert').style.display = 'block';
-
+    accessToken = null; // 確保一開始是未登入
+    document.querySelectorAll('.page-section').forEach(el => el.style.display = 'none');
 </script>
 
 </body>
