@@ -3,28 +3,32 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>FHIR 影像系統 (v3 修正版)</title>
+    <title>FHIR 多媒體案件管理系統 (v5)</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     
     <style>
-        body { background-color: #f4f6f9; font-family: 'Segoe UI', sans-serif; padding-bottom: 250px; }
-        .navbar { background-color: #0f9d58; } 
+        body { background-color: #f8f9fa; font-family: 'Segoe UI', sans-serif; padding-bottom: 300px; }
+        .navbar { background-color: #4285f4; } /* Google Blue */
         
-        .login-container { height: 75vh; display: flex; justify-content: center; align-items: center; }
+        .login-container { height: 80vh; display: flex; justify-content: center; align-items: center; }
         .login-card { width: 100%; max-width: 400px; border: none; box-shadow: 0 10px 30px rgba(0,0,0,0.15); }
 
-        .media-viewer { 
-            background: #000; width: 100%; min-height: 400px; 
-            display: flex; align-items: center; justify-content: center; 
-            border-radius: 8px; overflow: hidden; position: relative;
+        /* 管理區域樣式 */
+        .manage-area { background: #fff; border: 2px solid #4285f4; border-radius: 8px; padding: 20px; margin-top: 15px; position: relative; }
+        .manage-area::before {
+            content: ''; position: absolute; top: -10px; left: 50%; 
+            border-width: 0 10px 10px 10px; border-color: transparent transparent #4285f4 transparent; border-style: solid;
         }
-        
+
+        .media-item { border-bottom: 1px solid #eee; padding: 10px 0; display: flex; align-items: center; justify-content: space-between; }
+        .media-item:last-child { border-bottom: none; }
+
         .console-panel {
-            position: fixed; bottom: 0; left: 0; width: 100%; height: 200px;
+            position: fixed; bottom: 0; left: 0; width: 100%; height: 180px;
             background-color: #212529; color: #00ff00; font-family: monospace;
-            padding: 10px; overflow-y: auto; border-top: 3px solid #0f9d58;
-            z-index: 9999; font-size: 0.85rem;
+            padding: 10px; overflow-y: auto; border-top: 3px solid #4285f4;
+            z-index: 9999; font-size: 0.8rem;
         }
         .log-entry { border-bottom: 1px solid #333; margin-bottom: 4px; }
         .d-none { display: none !important; }
@@ -34,30 +38,22 @@
 
 <nav class="navbar navbar-expand-lg navbar-dark">
     <div class="container-fluid">
-        <a class="navbar-brand" href="#"><i class="fab fa-google-drive"></i> FHIR System v3</a>
+        <a class="navbar-brand" href="#"><i class="fas fa-folder-open"></i> FHIR Case Manager</a>
         <div class="d-flex align-items-center">
             <span id="navUserStatus" class="text-light me-3 small">訪客</span>
-            <button id="navLogoutBtn" class="btn btn-light btn-sm d-none text-success fw-bold" onclick="doLogout()">
-                登出
-            </button>
+            <button id="navLogoutBtn" class="btn btn-light btn-sm d-none text-primary fw-bold" onclick="doLogout()">登出</button>
         </div>
     </div>
 </nav>
 
 <div id="loginSection" class="container login-container">
     <div class="card login-card">
-        <div class="card-header bg-success text-white text-center py-4">
+        <div class="card-header bg-primary text-white text-center py-4">
             <h4><i class="fas fa-user-md"></i> 醫師登入</h4>
         </div>
         <div class="card-body p-4">
-            <div class="mb-3">
-                <label>User ID</label>
-                <input type="text" class="form-control" value="Dr.Wang" readonly>
-            </div>
             <div class="d-grid">
-                <button type="button" class="btn btn-success btn-lg" onclick="doLogin()">
-                    模擬 OAuth2 登入
-                </button>
+                <button type="button" class="btn btn-primary btn-lg" onclick="doLogin()">模擬 OAuth2 登入</button>
             </div>
         </div>
     </div>
@@ -68,12 +64,12 @@
     <ul class="nav nav-pills mb-3 nav-fill bg-white rounded shadow-sm p-2">
         <li class="nav-item">
             <button class="nav-link active" id="tab-upload" onclick="switchPage('upload')">
-                <i class="fas fa-plus-circle"></i> 1. 新增 / 上傳
+                <i class="fas fa-folder-plus"></i> 1. 建立新案件
             </button>
         </li>
         <li class="nav-item">
             <button class="nav-link" id="tab-query" onclick="switchPage('query')">
-                <i class="fas fa-list-alt"></i> 2. 查詢 / 調閱
+                <i class="fas fa-tasks"></i> 2. 案件管理與調閱
             </button>
         </li>
     </ul>
@@ -81,47 +77,23 @@
     <div id="page-upload">
         <div class="card shadow-sm">
             <div class="card-body">
-                <h5 class="card-title text-success">新增 DocumentReference</h5>
+                <h5 class="card-title text-primary">建立 DocumentReference (新案件夾)</h5>
                 <hr>
-                
                 <div class="row mb-3">
                     <div class="col-md-6">
-                        <label class="fw-bold">病人 ID (Patient ID)</label>
+                        <label class="fw-bold">病人 ID</label>
                         <input type="text" class="form-control" id="pIdInput" value="12345">
                     </div>
                     <div class="col-md-6">
-                        <label>描述</label>
-                        <input type="text" class="form-control" id="descInput" placeholder="例如: 遠距教學影片">
+                        <label>案件描述</label>
+                        <input type="text" class="form-control" id="descInput" placeholder="例如: 2023/12/08 全身健檢紀錄">
                     </div>
                 </div>
-
-                <label class="form-label fw-bold">選擇資料來源：</label>
-                <div class="btn-group w-100 mb-3" role="group">
-                    <input type="radio" class="btn-check" name="sourceType" id="modeUrl" autocomplete="off" checked onclick="toggleMode('url')">
-                    <label class="btn btn-outline-success" for="modeUrl"><i class="fab fa-google"></i> Google 雲端連結</label>
-
-                    <input type="radio" class="btn-check" name="sourceType" id="modeFile" autocomplete="off" onclick="toggleMode('file')">
-                    <label class="btn btn-outline-secondary" for="modeFile"><i class="fas fa-file-upload"></i> 本機檔案</label>
+                <div class="alert alert-info small">
+                    <i class="fas fa-info-circle"></i> 建立案件後，您可以在「管理頁面」中加入多個影片或音檔。
                 </div>
-
-                <div id="urlArea" class="p-3 bg-light border rounded mb-3">
-                    <label class="form-label">貼上影片連結 (Google Drive / YouTube / MP4)</label>
-                    <div class="input-group mb-2">
-                        <input type="text" class="form-control" id="urlInput" placeholder="https://drive.google.com/file/d/...">
-                        <button class="btn btn-outline-secondary" type="button" onclick="pasteTestLink()">測試連結</button>
-                    </div>
-                    <div class="form-text text-primary">
-                        <i class="fas fa-check-circle"></i> 支援 Google Drive 連結自動轉換
-                    </div>
-                </div>
-
-                <div id="fileArea" class="p-3 bg-light border rounded mb-3 d-none">
-                    <label class="form-label">選擇檔案</label>
-                    <input type="file" class="form-control" id="fileInput" accept="video/*, audio/*">
-                </div>
-
-                <button type="button" class="btn btn-success w-100 py-2" onclick="handleSave()">
-                    <i class="fas fa-save"></i> 儲存資料
+                <button type="button" class="btn btn-primary w-100 py-2" onclick="createNewCase()">
+                    <i class="fas fa-save"></i> 建立空案件並前往管理
                 </button>
             </div>
         </div>
@@ -139,30 +111,55 @@
         </div>
         
         <div class="table-responsive bg-white rounded shadow-sm p-3 mb-3">
-            <div class="d-flex justify-content-between mb-2">
-                <strong>查詢結果</strong>
-                <small class="text-muted">功能: 播放 | 編輯 | 刪除</small>
-            </div>
             <table class="table table-hover align-middle">
                 <thead class="table-light">
                     <tr>
-                        <th width="15%">來源</th>
-                        <th>描述</th>
-                        <th width="25%">操作</th>
+                        <th width="10%">狀態</th>
+                        <th>案件描述 (DocumentReference)</th>
+                        <th width="15%">附件數量</th>
+                        <th width="20%">操作</th>
                     </tr>
                 </thead>
                 <tbody id="resultList"></tbody>
             </table>
         </div>
 
-        <div id="playerSection" class="d-none">
-            <div class="card border-success">
-                <div class="card-header bg-dark text-white d-flex justify-content-between">
-                    <span id="playerTitle">播放中</span>
-                    <button class="btn btn-sm btn-outline-light" onclick="closePlayer()">關閉</button>
-                </div>
-                <div class="card-body p-0 bg-black">
-                    <div id="mediaContainer" class="media-viewer"></div>
+        <div id="manageSection" class="manage-area d-none">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h5 class="text-primary mb-0" id="manageTitle">案件內容管理</h5>
+                <button class="btn btn-sm btn-outline-secondary" onclick="closeManager()">關閉</button>
+            </div>
+
+            <div id="playerBox" class="mb-3 d-none bg-black rounded p-2 text-center">
+                <div id="mediaContainer" style="width:100%; min-height:300px; display:flex; align-items:center; justify-content:center;"></div>
+                <button class="btn btn-sm btn-outline-light mt-2" onclick="stopPlay()">停止播放</button>
+            </div>
+
+            <div class="card mb-3">
+                <div class="card-header bg-light fw-bold">此案件的附件清單 (content[])</div>
+                <div class="card-body p-0" id="attachmentList">
+                    </div>
+            </div>
+
+            <div class="card bg-light border-0">
+                <div class="card-body">
+                    <label class="fw-bold mb-2"><i class="fas fa-plus-circle"></i> 增加附件至此案件</label>
+                    
+                    <div class="btn-group w-100 mb-2" role="group">
+                        <input type="radio" class="btn-check" name="addType" id="addUrl" checked onclick="toggleAddMode('url')">
+                        <label class="btn btn-outline-primary btn-sm" for="addUrl">連結 (YouTube/Drive)</label>
+                        <input type="radio" class="btn-check" name="addType" id="addFile" onclick="toggleAddMode('file')">
+                        <label class="btn btn-outline-secondary btn-sm" for="addFile">本機檔案</label>
+                    </div>
+
+                    <div id="addUrlArea" class="input-group">
+                        <input type="text" class="form-control" id="newMediaUrl" placeholder="https://...">
+                        <button class="btn btn-primary" onclick="addMediaToCase()">加入連結</button>
+                    </div>
+                    <div id="addFileArea" class="input-group d-none">
+                        <input type="file" class="form-control" id="newMediaFile" accept="video/*, audio/*">
+                        <button class="btn btn-secondary" onclick="addMediaToCase()">上傳檔案</button>
+                    </div>
                 </div>
             </div>
         </div>
@@ -177,7 +174,8 @@
 <script>
     let accessToken = null;
     let mockDB = [];
-    const STORAGE_KEY = 'fhir_cloud_db_v3'; // 使用新 Key 避免衝突
+    let currentCaseId = null; // 目前正在管理的案件 ID
+    const STORAGE_KEY = 'fhir_case_db_v5';
 
     function log(msg, type='info') {
         const div = document.getElementById('consoleOutput');
@@ -186,17 +184,16 @@
         div.scrollTop = div.scrollHeight;
     }
 
+    // --- Auth & Init ---
     function doLogin() {
-        accessToken = "Bearer-Token-XYZ";
+        accessToken = "Bearer-Token-JWT";
         const saved = localStorage.getItem(STORAGE_KEY);
         if (saved) mockDB = JSON.parse(saved);
-        else mockDB = [];
-
+        
         document.getElementById('loginSection').classList.add('d-none');
         document.getElementById('mainSystemSection').classList.remove('d-none');
         document.getElementById('navUserStatus').innerText = "Dr.Wang (已授權)";
         document.getElementById('navLogoutBtn').classList.remove('d-none');
-        
         log(`登入成功。Authorization: ${accessToken}`, 'auth');
         switchPage('upload');
     }
@@ -204,10 +201,7 @@
     function doLogout() {
         accessToken = null;
         mockDB = [];
-        document.getElementById('loginSection').classList.remove('d-none');
-        document.getElementById('mainSystemSection').classList.add('d-none');
-        document.getElementById('navLogoutBtn').classList.add('d-none');
-        log("使用者登出。", 'auth');
+        location.reload(); // 簡單重整以清空狀態
     }
 
     function switchPage(page) {
@@ -217,169 +211,245 @@
         document.getElementById('tab-query').classList.remove('active');
         document.getElementById('page-' + page).classList.remove('d-none');
         document.getElementById('tab-' + page).classList.add('active');
+        closeManager();
     }
 
-    function toggleMode(mode) {
-        if(mode === 'url') {
-            document.getElementById('urlArea').classList.remove('d-none');
-            document.getElementById('fileArea').classList.add('d-none');
-        } else {
-            document.getElementById('urlArea').classList.add('d-none');
-            document.getElementById('fileArea').classList.remove('d-none');
-        }
-    }
-
-    function pasteTestLink() {
-        // Google 公開測試影片
-        document.getElementById('urlInput').value = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4";
-    }
-
-    // --- 上傳邏輯 (修正重點) ---
-    function handleSave() {
+    // --- 1. 建立案件 (DocumentReference Shell) ---
+    function createNewCase() {
         if (!accessToken) return alert("請先登入");
-
-        const pId = document.getElementById('pIdInput').value; // 取得上傳時填寫的 ID
+        const pId = document.getElementById('pIdInput').value;
         const desc = document.getElementById('descInput').value;
-        const isUrlMode = document.getElementById('modeUrl').checked;
 
-        let record = {
+        const newCase = {
             id: Date.now(),
             patientId: pId,
-            description: desc || "未命名影像",
-            type: 'unknown',
-            content: null
+            description: desc || "未命名案件",
+            status: 'current',
+            content: [] // 重點：這是一個陣列，可以放多個附件
         };
 
-        if (isUrlMode) {
-            const url = document.getElementById('urlInput').value.trim();
-            if (!url) return alert("請輸入連結");
-            record.type = 'url';
-            record.content = url;
-            if (url.includes('drive.google.com')) {
-                record.isDrive = true;
-                record.content = url.replace('/view', '/preview'); 
-            }
-            saveRecord(record);
-        } else {
-            const fileInput = document.getElementById('fileInput');
-            if (!fileInput.files[0]) return alert("請選擇檔案");
-            const file = fileInput.files[0];
-            if (file.size > 5 * 1024 * 1024) return alert("本機檔案限制 5MB");
-
-            const reader = new FileReader();
-            reader.onload = function(e) {
-                record.type = file.type.includes('audio') ? 'audio' : 'video';
-                record.content = e.target.result; 
-                saveRecord(record);
-            };
-            reader.readAsDataURL(file);
-        }
-    }
-
-    function saveRecord(record) {
-        mockDB.push(record);
+        mockDB.push(newCase);
         updateStorage();
-        log(`POST /DocumentReference (Created ID: ${record.id})`, 'api');
+        log(`POST /DocumentReference (New Case ID: ${newCase.id})`, 'api');
         
-        alert("上傳成功！系統將自動跳轉至查詢頁面。");
-        
-        // --- 修正：自動同步 Search ID ---
-        // 確保使用者跳轉後，查詢框裡的 ID 跟剛剛上傳的 ID 一樣
-        document.getElementById('searchId').value = record.patientId; 
-
-        // 清空輸入框
-        document.getElementById('urlInput').value = "";
-        document.getElementById('fileInput').value = "";
-        
+        alert("案件建立成功！現在請加入影片或錄音。");
+        document.getElementById('searchId').value = pId;
         switchPage('query');
-        runQuery(); // 立即執行查詢
+        runQuery();
+        
+        // 自動打開管理介面
+        openManager(newCase.id);
     }
 
+    // --- 2. 查詢案件列表 ---
     function runQuery() {
         if (!accessToken) return;
-        
         const pId = document.getElementById('searchId').value;
         const list = document.getElementById('resultList');
         list.innerHTML = "";
         
-        // 根據 ID 過濾
         const results = mockDB.filter(r => r.patientId === pId);
-        log(`GET /DocumentReference?patient=${pId} (Found: ${results.length})`, 'api');
+        log(`GET /DocumentReference?patient=${pId}`, 'api');
 
         if (results.length === 0) {
-            list.innerHTML = "<tr><td colspan='3' class='text-center text-muted py-3'>查無資料<br><small>請確認「查詢 ID」是否與上傳時一致</small></td></tr>";
+            list.innerHTML = "<tr><td colspan='4' class='text-center text-muted'>查無案件資料</td></tr>";
             return;
         }
 
-        results.forEach(item => {
-            let badge = '';
-            if (item.isDrive) badge = '<span class="badge bg-success"><i class="fab fa-google-drive"></i> G-Drive</span>';
-            else if (item.type === 'url') badge = '<span class="badge bg-warning text-dark">URL</span>';
-            else badge = '<span class="badge bg-secondary">File</span>';
-
+        results.forEach(c => {
+            const count = c.content.length;
+            const badge = count > 0 ? `<span class="badge bg-success">${count} 附件</span>` : `<span class="badge bg-secondary">空案件</span>`;
+            
             list.innerHTML += `
                 <tr>
+                    <td><span class="badge bg-primary">Current</span></td>
+                    <td>${c.description}</td>
                     <td>${badge}</td>
-                    <td>${item.description}</td>
                     <td>
-                        <button class="btn btn-sm btn-primary" onclick="playData(${item.id})"><i class="fas fa-play"></i></button>
-                        <button class="btn btn-sm btn-warning" onclick="editData(${item.id})"><i class="fas fa-edit"></i></button>
-                        <button class="btn btn-sm btn-danger" onclick="deleteData(${item.id})"><i class="fas fa-trash"></i></button>
+                        <button class="btn btn-sm btn-outline-primary" onclick="openManager(${c.id})">
+                            <i class="fas fa-folder-open"></i> 管理/調閱
+                        </button>
+                        <button class="btn btn-sm btn-outline-danger" onclick="deleteCase(${c.id})">
+                            <i class="fas fa-trash"></i>
+                        </button>
                     </td>
                 </tr>
             `;
         });
     }
 
-    function editData(id) {
-        const record = mockDB.find(r => r.id === id);
-        if (!record) return;
-        const newDesc = prompt("請輸入新的描述:", record.description);
-        if (newDesc !== null && newDesc !== record.description) {
-            record.description = newDesc;
-            updateStorage();
-            log(`PUT /DocumentReference/${id}`, 'api');
-            runQuery();
+    // --- 3. 案件詳細管理 (核心功能) ---
+    function openManager(caseId) {
+        currentCaseId = caseId;
+        const c = mockDB.find(r => r.id === caseId);
+        if(!c) return;
+
+        document.getElementById('manageSection').classList.remove('d-none');
+        document.getElementById('manageTitle').innerText = `正在管理: ${c.description}`;
+        
+        renderAttachmentList(c);
+        
+        // 捲動到管理區
+        document.getElementById('manageSection').scrollIntoView({behavior: 'smooth'});
+    }
+
+    function closeManager() {
+        document.getElementById('manageSection').classList.add('d-none');
+        stopPlay();
+        currentCaseId = null;
+    }
+
+    function renderAttachmentList(c) {
+        const list = document.getElementById('attachmentList');
+        list.innerHTML = "";
+
+        if(c.content.length === 0) {
+            list.innerHTML = "<div class='p-3 text-center text-muted'>此案件尚無附件，請由下方新增。</div>";
+            return;
+        }
+
+        c.content.forEach((item, index) => {
+            let icon = item.type === 'audio' ? '<i class="fas fa-music text-danger"></i>' : '<i class="fas fa-video text-primary"></i>';
+            let source = item.isLink ? '(連結)' : '(檔案)';
+            
+            list.innerHTML += `
+                <div class="media-item px-3">
+                    <div>
+                        ${icon} <strong>附件 #${index+1}</strong> <span class="text-muted small">${source}</span>
+                    </div>
+                    <div>
+                        <button class="btn btn-sm btn-success me-1" onclick="playItem(${index})">
+                            <i class="fas fa-play"></i> 播放
+                        </button>
+                        <button class="btn btn-sm btn-danger" onclick="deleteItem(${index})">
+                            <i class="fas fa-minus-circle"></i> 移除
+                        </button>
+                    </div>
+                </div>
+            `;
+        });
+    }
+
+    // --- 4. 增加附件 (Add Item to Array) ---
+    function toggleAddMode(mode) {
+        if(mode === 'url') {
+            document.getElementById('addUrlArea').classList.remove('d-none');
+            document.getElementById('addFileArea').classList.add('d-none');
+        } else {
+            document.getElementById('addUrlArea').classList.add('d-none');
+            document.getElementById('addFileArea').classList.remove('d-none');
         }
     }
 
-    function deleteData(id) {
-        if(!confirm("確定要刪除這筆資料嗎？")) return;
+    function addMediaToCase() {
+        const c = mockDB.find(r => r.id === currentCaseId);
+        if(!c) return;
+
+        const isUrlMode = document.getElementById('addUrl').checked;
+        let newItem = { type: 'video', content: '', isLink: false };
+
+        if(isUrlMode) {
+            const url = document.getElementById('newMediaUrl').value.trim();
+            if(!url) return alert("請輸入連結");
+            
+            newItem.isLink = true;
+            
+            // 處理 YouTube / Drive / MP4
+            if (url.includes('youtube.com') || url.includes('youtu.be')) {
+                const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|&v=)([^#&?]*).*/;
+                const match = url.match(regExp);
+                if (match && match[2].length === 11) newItem.content = "https://www.youtube.com/embed/" + match[2];
+                else return alert("無效的 YouTube 網址");
+            } else if (url.includes('drive.google.com')) {
+                newItem.content = url.replace('/view', '/preview');
+            } else {
+                newItem.content = url;
+            }
+        } else {
+            const fileInput = document.getElementById('newMediaFile');
+            if(!fileInput.files[0]) return alert("請選擇檔案");
+            const file = fileInput.files[0];
+            if(file.size > 5 * 1024 * 1024) return alert("檔案過大 (>5MB)");
+            
+            newItem.type = file.type.includes('audio') ? 'audio' : 'video';
+            newItem.isLink = false;
+            
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                newItem.content = e.target.result;
+                pushAndSave(c, newItem);
+            };
+            reader.readAsDataURL(file);
+            return; // 等待讀取
+        }
+
+        pushAndSave(c, newItem);
+    }
+
+    function pushAndSave(caseObj, item) {
+        caseObj.content.push(item);
+        updateStorage();
+        log(`PUT /DocumentReference/${caseObj.id} (Append Item)`, 'api');
+        
+        // 重整介面
+        renderAttachmentList(caseObj);
+        runQuery(); // 更新外層列表的計數
+        
+        // 清空輸入
+        document.getElementById('newMediaUrl').value = "";
+        document.getElementById('newMediaFile').value = "";
+    }
+
+    // --- 5. 移除附件 (Remove Item from Array) ---
+    function deleteItem(index) {
+        const c = mockDB.find(r => r.id === currentCaseId);
+        if(!c) return;
+        if(!confirm("確定移除此附件嗎？")) return;
+
+        c.content.splice(index, 1); // 從陣列中刪除
+        updateStorage();
+        log(`PUT /DocumentReference/${c.id} (Remove Item)`, 'api');
+        
+        renderAttachmentList(c);
+        runQuery();
+        stopPlay();
+    }
+
+    // --- 刪除整個案件 ---
+    function deleteCase(id) {
+        if(!confirm("警告：這會刪除整個案件及其所有附件！確定嗎？")) return;
         mockDB = mockDB.filter(r => r.id !== id);
         updateStorage();
         log(`DELETE /DocumentReference/${id}`, 'api');
         runQuery();
+        if(currentCaseId === id) closeManager();
+    }
+
+    // --- 播放邏輯 ---
+    function playItem(index) {
+        const c = mockDB.find(r => r.id === currentCaseId);
+        const item = c.content[index];
+        const container = document.getElementById('mediaContainer');
+        const box = document.getElementById('playerBox');
+
+        box.classList.remove('d-none');
+        
+        if (item.isLink) {
+            container.innerHTML = `<iframe src="${item.content}" width="100%" height="300" frameborder="0" allow="autoplay; encrypted-media" allowfullscreen></iframe>`;
+        } else if (item.type === 'audio') {
+            container.innerHTML = `<audio controls autoplay src="${item.content}"></audio>`;
+        } else {
+            container.innerHTML = `<video controls autoplay src="${item.content}" style="max-width:100%; max-height:300px;"></video>`;
+        }
+    }
+
+    function stopPlay() {
+        document.getElementById('playerBox').classList.add('d-none');
+        document.getElementById('mediaContainer').innerHTML = "";
     }
 
     function updateStorage() {
-        try {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(mockDB));
-        } catch(e) {
-            alert("儲存失敗：空間不足");
-        }
-    }
-
-    function playData(id) {
-        const data = mockDB.find(r => r.id === id);
-        if(!data) return;
-        const container = document.getElementById('mediaContainer');
-        document.getElementById('playerSection').classList.remove('d-none');
-        document.getElementById('playerTitle').innerText = data.description;
-
-        if (data.isDrive) {
-            container.innerHTML = `<iframe src="${data.content}" width="100%" height="450" frameborder="0" allow="autoplay"></iframe>`;
-        } else if (data.type === 'url') {
-            container.innerHTML = `<video controls autoplay src="${data.content}" style="max-width:100%"></video>`;
-        } else if (data.type === 'audio') {
-            container.innerHTML = `<audio controls autoplay src="${data.content}"></audio>`;
-        } else {
-            container.innerHTML = `<video controls autoplay src="${data.content}" style="max-width:100%"></video>`;
-        }
-    }
-
-    function closePlayer() {
-        document.getElementById('playerSection').classList.add('d-none');
-        document.getElementById('mediaContainer').innerHTML = "";
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(mockDB)); } catch(e) { alert("儲存空間不足"); }
     }
 </script>
 
