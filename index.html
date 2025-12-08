@@ -1,58 +1,114 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-<meta charset="UTF-8" />
-<title>FHIR 假資料測試版（不會 Failed to fetch）</title>
+<meta charset="UTF-8">
+<title>影片上傳 + 播放（Google Drive）</title>
 <style>
   body { font-family: Arial; margin: 20px; }
-  video { width: 100%; max-width: 800px; margin-top: 10px; background: #000; }
-  .row { margin: 12px 0; }
-  pre { background: #f0f0f0; padding: 10px; }
+  video { width: 100%; max-width: 900px; background: black; margin-top: 10px; }
+  .row { margin: 14px 0; }
 </style>
+<script src="https://apis.google.com/js/api.js"></script>
 </head>
 <body>
 
-<h2>FHIR 測試（永不錯誤版）</h2>
+<h2>Google Drive：影片上傳 + 播放</h2>
 
+<!-- A. Google 登入 -->
 <div class="row">
-  <label>DocumentReference ID：</label>
-  <input id="docIdInput" type="text" placeholder="輸入什麼都可以">
-  <button onclick="loadFake()">查詢</button>
+  <button onclick="auth()">登入 Google 帳號授權</button>
 </div>
 
-<div id="docResult" class="row"></div>
+<!-- B. 上傳影片 -->
+<div class="row">
+  <input id="fileInput" type="file" accept="video/*">
+  <button onclick="uploadVideo()">上傳影片</button>
+</div>
 
-<!-- 播放器 -->
-<video id="player" controls style="display:none;"></video>
+<!-- C. 影片列表 -->
+<div class="row">
+  <label>選擇影片：</label>
+  <select id="videoList" onchange="playSelected()"></select>
+</div>
+
+<!-- D. 播放器 -->
+<video id="player" controls></video>
 
 <script>
-function loadFake() {
-  const resultBox = document.getElementById("docResult");
+// ======== Google API 設定 ========
+const CLIENT_ID = "YOUR_CLIENT_ID";
+const API_KEY = "YOUR_API_KEY";
+const SCOPES = "https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.readonly";
+let accessToken = "";
 
-  // 這是本地假資料 — 永遠成功，不會 fetch API
-  const fakeDoc = {
-    resourceType: "DocumentReference",
-    status: "current",
-    type: { coding: [{ code: "72170-3", display: "Surgery video" }] },
-    content: [{
-      attachment: {
-        contentType: "video/mp4",
-        url: "https://samplelib.com/lib/preview/mp4/sample-5s.mp4"
-      }
-    }]
-  };
+// 載入 GAPI
+gapi.load("client:auth2", initClient);
 
-  resultBox.innerHTML = "<b>查詢成功（假資料）</b><br><pre>" +
-    JSON.stringify(fakeDoc, null, 2) + "</pre>";
+// 初始化 Google API
+function initClient() {
+    gapi.client.init({
+        apiKey: API_KEY,
+        clientId: CLIENT_ID,
+        discoveryDocs: ["https://www.googleapis.com/discovery/v1/apis/drive/v3/rest"],
+        scope: SCOPES,
+    })
+}
 
-  // 固定使用 samplelib 影片
-  const videoUrl = fakeDoc.content[0].attachment.url;
+// ======== A. Google 登入 ========
+function auth() {
+    gapi.auth2.getAuthInstance().signIn().then(() => {
+        accessToken = gapi.auth.getToken().access_token;
+        alert("登入成功！");
+        listVideos(); // 登入後自動載入影片清單
+    });
+}
 
-  const player = document.getElementById("player");
-  player.src = videoUrl;
-  player.style.display = "block";
+// ======== B. 上傳影片 ========
+function uploadVideo() {
+    const file = document.getElementById("fileInput").files[0];
+    if (!file) return alert("請先選擇影片檔案！");
+
+    fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=media", {
+        method: "POST",
+        headers: { "Authorization": "Bearer " + accessToken },
+        body: file
+    })
+    .then(r => r.json())
+    .then(d => {
+        alert("上傳成功！檔案ID：" + d.id);
+        listVideos(); // 更新影片清單
+    })
+    .catch(err => alert("上傳失敗：" + err));
+}
+
+// ======== C. 載入 Google Drive 影片 ========
+function listVideos() {
+    gapi.client.drive.files.list({
+        q: "mimeType contains 'video/'",
+        fields: "files(id,name)"
+    }).then(res => {
+        const list = document.getElementById("videoList");
+        list.innerHTML = "";
+
+        res.result.files.forEach(f => {
+            const opt = document.createElement("option");
+            opt.value = f.id;
+            opt.textContent = f.name;
+            list.appendChild(opt);
+        });
+
+        if (res.result.files.length > 0) playSelected();
+    });
+}
+
+// ======== D. 播放選取的影片 ========
+function playSelected() {
+    const id = document.getElementById("videoList").value;
+    if (!id) return;
+
+    const url = `https://www.googleapis.com/drive/v3/files/${id}?alt=media&access_token=${accessToken}`;
+    document.getElementById("player").src = url;
 }
 </script>
-
 </body>
 </html>
