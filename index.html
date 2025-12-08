@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>FHIR 影像系統 (CRUD 完整版)</title>
+    <title>FHIR 影像系統 (v3 修正版)</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     
@@ -28,16 +28,13 @@
         }
         .log-entry { border-bottom: 1px solid #333; margin-bottom: 4px; }
         .d-none { display: none !important; }
-
-        /* 按鈕群組微調 */
-        .btn-group-sm > .btn { margin-right: 2px; }
     </style>
 </head>
 <body>
 
 <nav class="navbar navbar-expand-lg navbar-dark">
     <div class="container-fluid">
-        <a class="navbar-brand" href="#"><i class="fab fa-google-drive"></i> FHIR CRUD System</a>
+        <a class="navbar-brand" href="#"><i class="fab fa-google-drive"></i> FHIR System v3</a>
         <div class="d-flex align-items-center">
             <span id="navUserStatus" class="text-light me-3 small">訪客</span>
             <button id="navLogoutBtn" class="btn btn-light btn-sm d-none text-success fw-bold" onclick="doLogout()">
@@ -71,12 +68,12 @@
     <ul class="nav nav-pills mb-3 nav-fill bg-white rounded shadow-sm p-2">
         <li class="nav-item">
             <button class="nav-link active" id="tab-upload" onclick="switchPage('upload')">
-                <i class="fas fa-plus-circle"></i> 1. 新增資料
+                <i class="fas fa-plus-circle"></i> 1. 新增 / 上傳
             </button>
         </li>
         <li class="nav-item">
             <button class="nav-link" id="tab-query" onclick="switchPage('query')">
-                <i class="fas fa-list-alt"></i> 2. 管理與調閱
+                <i class="fas fa-list-alt"></i> 2. 查詢 / 調閱
             </button>
         </li>
     </ul>
@@ -89,12 +86,12 @@
                 
                 <div class="row mb-3">
                     <div class="col-md-6">
-                        <label>病人 ID</label>
+                        <label class="fw-bold">病人 ID (Patient ID)</label>
                         <input type="text" class="form-control" id="pIdInput" value="12345">
                     </div>
                     <div class="col-md-6">
                         <label>描述</label>
-                        <input type="text" class="form-control" id="descInput" placeholder="例如: 腹腔鏡手術影片">
+                        <input type="text" class="form-control" id="descInput" placeholder="例如: 遠距教學影片">
                     </div>
                 </div>
 
@@ -104,17 +101,17 @@
                     <label class="btn btn-outline-success" for="modeUrl"><i class="fab fa-google"></i> Google 雲端連結</label>
 
                     <input type="radio" class="btn-check" name="sourceType" id="modeFile" autocomplete="off" onclick="toggleMode('file')">
-                    <label class="btn btn-outline-secondary" for="modeFile"><i class="fas fa-file-upload"></i> 本機檔案 (限 5MB)</label>
+                    <label class="btn btn-outline-secondary" for="modeFile"><i class="fas fa-file-upload"></i> 本機檔案</label>
                 </div>
 
                 <div id="urlArea" class="p-3 bg-light border rounded mb-3">
-                    <label class="form-label">貼上影片連結 (Google Drive / YouTube / MP4 URL)</label>
+                    <label class="form-label">貼上影片連結 (Google Drive / YouTube / MP4)</label>
                     <div class="input-group mb-2">
                         <input type="text" class="form-control" id="urlInput" placeholder="https://drive.google.com/file/d/...">
                         <button class="btn btn-outline-secondary" type="button" onclick="pasteTestLink()">測試連結</button>
                     </div>
                     <div class="form-text text-primary">
-                        <i class="fas fa-magic"></i> 系統會自動將 Google Drive 連結轉換為播放格式。
+                        <i class="fas fa-check-circle"></i> 支援 Google Drive 連結自動轉換
                     </div>
                 </div>
 
@@ -124,7 +121,7 @@
                 </div>
 
                 <button type="button" class="btn btn-success w-100 py-2" onclick="handleSave()">
-                    <i class="fas fa-save"></i> 儲存 Metadata
+                    <i class="fas fa-save"></i> 儲存資料
                 </button>
             </div>
         </div>
@@ -134,7 +131,7 @@
         <div class="card shadow-sm mb-3">
             <div class="card-body">
                 <div class="input-group">
-                    <span class="input-group-text">Patient ID</span>
+                    <span class="input-group-text fw-bold">查詢 ID</span>
                     <input type="text" class="form-control" id="searchId" value="12345">
                     <button class="btn btn-dark" onclick="runQuery()">查詢</button>
                 </div>
@@ -144,14 +141,14 @@
         <div class="table-responsive bg-white rounded shadow-sm p-3 mb-3">
             <div class="d-flex justify-content-between mb-2">
                 <strong>查詢結果</strong>
-                <small class="text-muted">操作說明：播放 | 編輯描述 | 刪除</small>
+                <small class="text-muted">功能: 播放 | 編輯 | 刪除</small>
             </div>
             <table class="table table-hover align-middle">
                 <thead class="table-light">
                     <tr>
-                        <th width="10%">來源</th>
+                        <th width="15%">來源</th>
                         <th>描述</th>
-                        <th width="25%">操作 (CRUD)</th>
+                        <th width="25%">操作</th>
                     </tr>
                 </thead>
                 <tbody id="resultList"></tbody>
@@ -173,24 +170,22 @@
 </div>
 
 <div class="console-panel">
-    <div class="fw-bold border-bottom mb-2 pb-1">FHIR API Simulation Log</div>
+    <div class="fw-bold border-bottom mb-2 pb-1">FHIR API Log</div>
     <div id="consoleOutput"></div>
 </div>
 
 <script>
     let accessToken = null;
     let mockDB = [];
-    const STORAGE_KEY = 'fhir_cloud_db_v2';
+    const STORAGE_KEY = 'fhir_cloud_db_v3'; // 使用新 Key 避免衝突
 
-    // --- LOG UTILS ---
     function log(msg, type='info') {
         const div = document.getElementById('consoleOutput');
-        const color = type === 'auth' ? 'gold' : (type === 'api' ? '#00ff00' : (type === 'warn' ? 'orange' : 'white'));
+        const color = type === 'auth' ? 'gold' : (type === 'api' ? '#00ff00' : 'white');
         div.innerHTML += `<div class="log-entry" style="color:${color}">[${new Date().toLocaleTimeString()}] ${msg}</div>`;
         div.scrollTop = div.scrollHeight;
     }
 
-    // --- AUTH ---
     function doLogin() {
         accessToken = "Bearer-Token-XYZ";
         const saved = localStorage.getItem(STORAGE_KEY);
@@ -215,7 +210,6 @@
         log("使用者登出。", 'auth');
     }
 
-    // --- UI NAVIGATION ---
     function switchPage(page) {
         document.getElementById('page-upload').classList.add('d-none');
         document.getElementById('page-query').classList.add('d-none');
@@ -236,19 +230,20 @@
     }
 
     function pasteTestLink() {
+        // Google 公開測試影片
         document.getElementById('urlInput').value = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4";
     }
 
-    // --- CRUD: CREATE (上傳) ---
+    // --- 上傳邏輯 (修正重點) ---
     function handleSave() {
         if (!accessToken) return alert("請先登入");
 
-        const pId = document.getElementById('pIdInput').value;
+        const pId = document.getElementById('pIdInput').value; // 取得上傳時填寫的 ID
         const desc = document.getElementById('descInput').value;
         const isUrlMode = document.getElementById('modeUrl').checked;
 
         let record = {
-            id: Date.now(), // 使用 timestamp 當作唯一 ID
+            id: Date.now(),
             patientId: pId,
             description: desc || "未命名影像",
             type: 'unknown',
@@ -285,27 +280,34 @@
         mockDB.push(record);
         updateStorage();
         log(`POST /DocumentReference (Created ID: ${record.id})`, 'api');
-        alert("新增成功！");
         
-        // 清空欄位並跳轉
+        alert("上傳成功！系統將自動跳轉至查詢頁面。");
+        
+        // --- 修正：自動同步 Search ID ---
+        // 確保使用者跳轉後，查詢框裡的 ID 跟剛剛上傳的 ID 一樣
+        document.getElementById('searchId').value = record.patientId; 
+
+        // 清空輸入框
         document.getElementById('urlInput').value = "";
         document.getElementById('fileInput').value = "";
+        
         switchPage('query');
-        runQuery();
+        runQuery(); // 立即執行查詢
     }
 
-    // --- CRUD: READ (查詢) ---
     function runQuery() {
         if (!accessToken) return;
+        
         const pId = document.getElementById('searchId').value;
         const list = document.getElementById('resultList');
         list.innerHTML = "";
         
+        // 根據 ID 過濾
         const results = mockDB.filter(r => r.patientId === pId);
-        log(`GET /DocumentReference?patient=${pId}`, 'api');
+        log(`GET /DocumentReference?patient=${pId} (Found: ${results.length})`, 'api');
 
         if (results.length === 0) {
-            list.innerHTML = "<tr><td colspan='3' class='text-center text-muted'>查無資料</td></tr>";
+            list.innerHTML = "<tr><td colspan='3' class='text-center text-muted py-3'>查無資料<br><small>請確認「查詢 ID」是否與上傳時一致</small></td></tr>";
             return;
         }
 
@@ -315,7 +317,6 @@
             else if (item.type === 'url') badge = '<span class="badge bg-warning text-dark">URL</span>';
             else badge = '<span class="badge bg-secondary">File</span>';
 
-            // 將 ID 傳入 function
             list.innerHTML += `
                 <tr>
                     <td>${badge}</td>
@@ -330,48 +331,37 @@
         });
     }
 
-    // --- CRUD: UPDATE (修改描述) ---
     function editData(id) {
         const record = mockDB.find(r => r.id === id);
         if (!record) return;
-
-        // 使用 Prompt 簡單模擬編輯視窗
-        const newDesc = prompt("請輸入新的描述 (Update Description):", record.description);
-        
+        const newDesc = prompt("請輸入新的描述:", record.description);
         if (newDesc !== null && newDesc !== record.description) {
             record.description = newDesc;
             updateStorage();
-            log(`PUT /DocumentReference/${id} (Updated Description)`, 'api');
-            runQuery(); // 重新渲染列表
+            log(`PUT /DocumentReference/${id}`, 'api');
+            runQuery();
         }
     }
 
-    // --- CRUD: DELETE (刪除單筆) ---
     function deleteData(id) {
-        if(!confirm("確定要刪除這筆資料嗎？此動作無法復原。")) return;
-
-        // 過濾掉該 ID
+        if(!confirm("確定要刪除這筆資料嗎？")) return;
         mockDB = mockDB.filter(r => r.id !== id);
         updateStorage();
-        
-        log(`DELETE /DocumentReference/${id}`, 'warn'); // 用橘色顯示刪除
-        runQuery(); // 重新渲染列表
+        log(`DELETE /DocumentReference/${id}`, 'api');
+        runQuery();
     }
 
-    // --- UTILS: Storage Update ---
     function updateStorage() {
         try {
             localStorage.setItem(STORAGE_KEY, JSON.stringify(mockDB));
         } catch(e) {
-            alert("儲存空間不足");
+            alert("儲存失敗：空間不足");
         }
     }
 
-    // --- PLAYBACK ---
     function playData(id) {
         const data = mockDB.find(r => r.id === id);
         if(!data) return;
-
         const container = document.getElementById('mediaContainer');
         document.getElementById('playerSection').classList.remove('d-none');
         document.getElementById('playerTitle').innerText = data.description;
