@@ -2,139 +2,88 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="UTF-8" />
-<title>學號影片播放系統</title>
+<title>Google Drive 影片播放器</title>
 <style>
   body { font-family: Arial; margin: 20px; }
-  section { margin-bottom: 25px; padding: 15px; border: 1px solid #ccc; border-radius: 8px; }
   video { width: 100%; max-width: 800px; margin-top: 10px; }
+  .row { margin: 12px 0; }
 </style>
 </head>
 <body>
+<h2>Google Drive 影片播放器</h2>
 
-<h2>🎥 學號影片播放系統</h2>
+<!-- 選擇影片 -->
+<div class="row">
+  <label>選擇影片：</label>
+  <select id="videoSelect">
+    <option value="1pg73miCweFbdfBVbv5GvgTB2anIaM0ey">範例1</option>
+    <option value="1fHOjILwP791ZljjIT7O1VUzr4ojHkCtC">範例2</option>
+  </select>
+</div>
 
-<!-- 1️⃣ 學號登入 -->
-<section id="loginSection">
-  <h3>登入系統</h3>
-  <label>請輸入學號：</label>
-  <input id="studentIdInput" type="text" placeholder="例如：411123456">
-  <button onclick="login()">登入</button>
-  <p id="loginMsg" style="color:red;"></p>
-</section>
+<!-- 顯示影片 -->
+<video id="player" controls></video>
 
-<!-- 2️⃣ 影片選單 -->
-<section id="videoSelectSection" style="display:none;">
-  <h3>選擇影片播放</h3>
-  <label>影片列表：</label>
-  <select id="videoSelect"></select>
-</section>
+<div class="row">
+  <label>影片總時長： </label>
+  <span id="duration">--:--</span>
+</div>
 
-<!-- 3️⃣ 播放器 -->
-<section id="playerSection" style="display:none;">
-  <h3>播放器</h3>
-  <video id="player" controls></video>
-
-  <p>影片時長：<span id="duration">--:--</span></p>
-
-  <div>
-    <label>從時間開始播放 (秒 或 mm:ss)：</label>
-    <input id="startInput" type="text" placeholder="120 或 2:30">
-    <button onclick="seekTo()">跳轉</button>
-  </div>
-</section>
+<!-- 設定起始位置 -->
+<div class="row">
+  <label>從哪個時間開始 (秒 或 mm:ss)：</label>
+  <input id="startInput" type="text" placeholder="例如：120 或 2:30">
+  <button onclick="seekTo()">從該時間開始播放</button>
+</div>
 
 <script>
-// 🎯 學號對應影片資料庫（你只要在這裡填 Drive ID）
-const videoDatabase = {
-  "411123456": [
-    { name: "手術影片 1", id: "1pg73miCweFbdfBVbv5GvgTB2anIaM0ey" },
-    { name: "示範影片 2", id: "1fHOjILwP791ZljjIT7O1VUzr4ojHkCtC" }
-  ],
-  "411888999": [
-    { name: "護理教學 1", id: "AAAABBBCCCDDDEEE111" }
-  ]
-};
+const player = document.getElementById("player");
+const videoSelect = document.getElementById("videoSelect");
+const durationLabel = document.getElementById("duration");
 
-// Google Drive 播放網址
-function driveUrl(id) {
+// 將 Google Drive ID 轉成可直接播放的 URL
+function getDriveUrl(id) {
   return `https://drive.google.com/uc?export=download&id=${id}`;
 }
 
-// 學號登入
-function login() {
-  const id = document.getElementById("studentIdInput").value.trim();
-  const msg = document.getElementById("loginMsg");
-
-  if (!id) {
-    msg.textContent = "❌ 請輸入學號！";
-    return;
-  }
-  if (!videoDatabase[id]) {
-    msg.textContent = "❌ 此學號沒有影片資料";
-    return;
-  }
-
-  msg.textContent = "";
-  window.currentId = id;
-
-  document.getElementById("loginSection").style.display = "none";
-  document.getElementById("videoSelectSection").style.display = "block";
-  document.getElementById("playerSection").style.display = "block";
-
-  loadVideoList();
-}
-
-// 載入學號的影片清單
-function loadVideoList() {
-  const select = document.getElementById("videoSelect");
-  select.innerHTML = "";
-
-  videoDatabase[currentId].forEach(v => {
-    const option = document.createElement("option");
-    option.value = v.id;
-    option.textContent = v.name;
-    select.appendChild(option);
-  });
-
-  loadVideo();
-}
-
 // 載入影片
-const player = document.getElementById('player');
-player.addEventListener('loadedmetadata', () => {
+function loadVideo() {
+  const id = videoSelect.value;
+  player.src = getDriveUrl(id);
+  durationLabel.textContent = "--:--";
+}
+
+player.addEventListener("loadedmetadata", () => {
   const d = player.duration;
   const min = Math.floor(d / 60);
-  const sec = Math.floor(d % 60).toString().padStart(2, '0');
-  document.getElementById('duration').textContent = `${min}:${sec}`;
+  const sec = Math.floor(d % 60).toString().padStart(2, "0");
+  durationLabel.textContent = `${min}:${sec}`;
 });
 
-function loadVideo() {
-  const id = document.getElementById("videoSelect").value;
-  player.src = driveUrl(id);
-}
-
-document.getElementById("videoSelect").addEventListener("change", loadVideo);
-
-// 解析 mm:ss
+// 支援時間格式 (秒 或 mm:ss 或 hh:mm:ss)
 function parseTime(input) {
-  if (input.includes(':')) {
-    const parts = input.split(':').map(Number);
+  if (input.includes(":")) {
+    const parts = input.split(":").map(Number);
     if (parts.length === 2) return parts[0] * 60 + parts[1];
     if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
   }
   return Number(input);
 }
 
-// 跳轉播放
 function seekTo() {
-  const t = parseTime(document.getElementById("startInput").value.trim());
+  const text = document.getElementById("startInput").value.trim();
+  const t = parseTime(text);
   if (!isNaN(t)) {
     player.currentTime = t;
     player.play();
   } else {
-    alert("時間格式錯誤");
+    alert("時間格式錯誤！");
   }
 }
+
+// 預設載入
+loadVideo();
+videoSelect.addEventListener("change", loadVideo);
 </script>
 
 </body>
