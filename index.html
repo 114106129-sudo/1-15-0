@@ -1,83 +1,89 @@
 <!DOCTYPE html>
-<html>
+<html lang="zh-TW">
 <head>
-<meta charset="UTF-8">
-<title>影片播放系統</title>
+  <meta charset="UTF-8">
+  <title>影片播放系統</title>
+  <style>
+    body { font-family: Arial; padding: 20px; }
+    label { font-weight: bold; }
+  </style>
 </head>
 <body>
 
-<h2>學號登入</h2>
-<input type="text" id="sid" placeholder="請輸入學號">
+<h2>🎬 學號登入</h2>
+<input type="text" id="studentId" placeholder="請輸入學號" />
 <button onclick="login()">登入</button>
 
 <hr>
 
 <div id="videoSection" style="display:none;">
+  <h2>🎥 影片播放</h2>
 
-  <h3>選擇影片</h3>
+  <label>選擇影片：</label>
   <select id="videoSelect" onchange="loadVideo()">
-    <option value="">請選擇影片</option>
+    <option value="">請選擇</option>
   </select>
 
   <br><br>
 
-  <video id="player" width="600" controls></video>
-
-  <p>影片總時長：<span id="duration">尚未載入</span></p>
-
-  <h4>設定開始時間（秒）</h4>
+  <label>開始時間（秒）：</label>
   <input type="number" id="startTime" value="0" min="0">
-  <button onclick="setStart()">從指定時間播放</button>
+  <button onclick="setStartTime()">從這裡開始播放</button>
 
+  <br><br>
+
+  <video id="videoPlayer" width="720" controls></video>
+
+  <p id="durationInfo"></p>
 </div>
 
 <script>
-// 學號對應影片列表（可擴充）
-const videoDB = {
-  "114106129": {
-    "範例1": "https://drive.google.com/uc?export=preview&id=1pg73miCweFbdfBVbv5GvgTB2anIaM0ey",
-    "範例2": "https://drive.google.com/uc?export=preview&id=1fHOjILwP791ZljjIT7O1VUzr4ojHkCtC"
-  }
+const videos = {
+  "114106129": [
+    { 
+      name: "範例1", 
+      url: "https://drive.google.com/uc?export=download&id=1zLw9ea21Qo_agDrz0gNYUnAzRa0vhg-P"
+    },
+    { 
+      name: "範例2", 
+      url: "https://drive.google.com/uc?export=download&id=1WepliwpqEUykQIDARWWOa1SVwaUXkl6M"
+    }
+  ]
 };
 
 function login() {
-  const sid = document.getElementById("sid").value.trim();
-
-  if (!videoDB[sid]) {
-    alert("查無此學號的專屬影片");
+  const id = document.getElementById("studentId").value.trim();
+  if (!videos[id]) {
+    alert("此學號沒有設定影片");
     return;
   }
 
-  const list = videoDB[sid];
-  const select = document.getElementById("videoSelect");
-  select.innerHTML = '<option value="">請選擇影片</option>';
+  const selector = document.getElementById("videoSelect");
+  selector.innerHTML = `<option value="">請選擇</option>`;
 
-  for (let name in list) {
-    select.innerHTML += `<option value="${list[name]}">${name}</option>`;
-  }
+  videos[id].forEach(v => {
+    selector.innerHTML += `<option value="${v.url}">${v.name}</option>`;
+  });
 
   document.getElementById("videoSection").style.display = "block";
 }
 
 function loadVideo() {
   const url = document.getElementById("videoSelect").value;
-  const player = document.getElementById("player");
-  const durationText = document.getElementById("duration");
-
-  player.src = url;
-
-  // 等影片載入後才能取得 duration
-  player.onloadedmetadata = () => {
-    durationText.textContent = player.duration.toFixed(2) + " 秒";
+  const video = document.getElementById("videoPlayer");
+  video.src = url;
+  
+  video.onloadedmetadata = () => {
+    document.getElementById("durationInfo").textContent =
+      "影片總長度：" + Math.floor(video.duration) + " 秒";
   };
 }
 
-function setStart() {
-  const t = Number(document.getElementById("startTime").value);
-  const player = document.getElementById("player");
-
-  player.currentTime = t;
-  player.play();
+function setStartTime() {
+  const time = parseInt(document.getElementById("startTime").value);
+  const video = document.getElementById("videoPlayer");
+  video.currentTime = time;
+  video.play();
 }
 </script>
 
