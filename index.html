@@ -3,33 +3,32 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>FHIR 系統 (含 OAuth2 Header 模擬)</title>
+    <title>FHIR 雲端影像系統 (Google Drive 支援版)</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     
     <style>
-        body { background-color: #f0f2f5; font-family: 'Segoe UI', sans-serif; padding-bottom: 300px; }
-        .navbar { background-color: #2c3e50; }
+        body { background-color: #f4f6f9; font-family: 'Segoe UI', sans-serif; padding-bottom: 250px; }
+        .navbar { background-color: #0f9d58; /* Google Green style */ } 
         
-        /* 登入介面 */
-        .login-container { height: 70vh; display: flex; justify-content: center; align-items: center; }
-        .login-card { width: 100%; max-width: 400px; border: none; box-shadow: 0 10px 25px rgba(0,0,0,0.1); }
+        .login-container { height: 75vh; display: flex; justify-content: center; align-items: center; }
+        .login-card { width: 100%; max-width: 400px; border: none; box-shadow: 0 10px 30px rgba(0,0,0,0.15); }
 
-        /* API 監控面板 (模擬 DevTools) */
+        /* 播放器容器 */
+        .media-viewer { 
+            background: #000; width: 100%; min-height: 400px; 
+            display: flex; align-items: center; justify-content: center; 
+            border-radius: 8px; overflow: hidden; position: relative;
+        }
+        
+        /* Log 面板 */
         .console-panel {
-            position: fixed; bottom: 0; left: 0; width: 100%; height: 250px;
-            background-color: #212529; color: #00ff00; font-family: 'Courier New', monospace;
-            padding: 10px; overflow-y: auto; border-top: 3px solid #0d6efd;
+            position: fixed; bottom: 0; left: 0; width: 100%; height: 200px;
+            background-color: #212529; color: #00ff00; font-family: monospace;
+            padding: 10px; overflow-y: auto; border-top: 3px solid #0f9d58;
             z-index: 9999; font-size: 0.85rem;
         }
-        .console-header {
-            position: sticky; top: 0; background: #212529; border-bottom: 1px solid #444;
-            padding-bottom: 5px; margin-bottom: 10px; display: flex; justify-content: space-between;
-        }
-        .log-entry { margin-bottom: 10px; border-bottom: 1px solid #333; padding-bottom: 5px; }
-        .log-token { color: #ffc107; word-break: break-all; } /* Token 顏色 */
-        .log-error { color: #ff4d4d; }
-
+        .log-entry { border-bottom: 1px solid #333; margin-bottom: 4px; }
         .d-none { display: none !important; }
     </style>
 </head>
@@ -37,11 +36,11 @@
 
 <nav class="navbar navbar-expand-lg navbar-dark">
     <div class="container-fluid">
-        <a class="navbar-brand" href="#"><i class="fas fa-shield-alt"></i> FHIR Secure System</a>
+        <a class="navbar-brand" href="#"><i class="fab fa-google-drive"></i> FHIR Cloud System</a>
         <div class="d-flex align-items-center">
-            <span id="navUserStatus" class="text-light me-3 small">訪客 (未驗證)</span>
-            <button id="navLogoutBtn" class="btn btn-danger btn-sm d-none" onclick="doLogout()">
-                <i class="fas fa-sign-out-alt"></i> 登出
+            <span id="navUserStatus" class="text-light me-3 small">訪客</span>
+            <button id="navLogoutBtn" class="btn btn-light btn-sm d-none text-success fw-bold" onclick="doLogout()">
+                登出
             </button>
         </div>
     </div>
@@ -49,21 +48,21 @@
 
 <div id="loginSection" class="container login-container">
     <div class="card login-card">
-        <div class="card-header bg-primary text-white text-center py-3">
-            <h4><i class="fas fa-user-md"></i> OAuth2 登入</h4>
+        <div class="card-header bg-success text-white text-center py-4">
+            <h4><i class="fas fa-user-md"></i> 醫師登入</h4>
         </div>
         <div class="card-body p-4">
             <form onsubmit="event.preventDefault(); doLogin();">
                 <div class="mb-3">
-                    <label>帳號</label>
+                    <label>User ID</label>
                     <input type="text" class="form-control" value="Dr.Wang" readonly>
                 </div>
                 <div class="d-grid">
-                    <button type="submit" class="btn btn-primary">模擬 Keycloak 登入</button>
+                    <button type="submit" class="btn btn-success btn-lg">模擬 OAuth2 登入</button>
                 </div>
             </form>
             <div class="mt-3 text-center text-muted small">
-                登入後將取得 Access Token
+                登入後可存取 Google Cloud 連結紀錄
             </div>
         </div>
     </div>
@@ -71,19 +70,15 @@
 
 <div id="mainSystemSection" class="container mt-4 d-none">
     
-    <div class="alert alert-info">
-        <i class="fas fa-info-circle"></i> 請觀察下方的 <b>黑色監控面板</b>，所有操作都會模擬傳送 <code>Authorization: Bearer</code> Header。
-    </div>
-
     <ul class="nav nav-pills mb-3 nav-fill bg-white rounded shadow-sm p-2">
         <li class="nav-item">
             <button class="nav-link active" id="tab-upload" onclick="switchPage('upload')">
-                <i class="fas fa-cloud-upload-alt"></i> 上傳資料
+                <i class="fas fa-cloud-upload-alt"></i> 1. 上傳 / 註冊
             </button>
         </li>
         <li class="nav-item">
             <button class="nav-link" id="tab-query" onclick="switchPage('query')">
-                <i class="fas fa-search"></i> 查詢資料
+                <i class="fas fa-photo-video"></i> 2. 調閱影像
             </button>
         </li>
     </ul>
@@ -91,30 +86,48 @@
     <div id="page-upload">
         <div class="card shadow-sm">
             <div class="card-body">
-                <h5 class="card-title text-primary">建立 DocumentReference</h5>
+                <h5 class="card-title text-success">建立 DocumentReference</h5>
                 <hr>
-                <form id="uploadForm">
-                    <div class="mb-3">
+                
+                <div class="row mb-3">
+                    <div class="col-md-6">
                         <label>病人 ID</label>
                         <input type="text" class="form-control" id="pIdInput" value="12345">
                     </div>
-                    <div class="mb-3">
+                    <div class="col-md-6">
                         <label>描述</label>
-                        <input type="text" class="form-control" id="descInput" placeholder="例如: 遠距手術教學">
+                        <input type="text" class="form-control" id="descInput" placeholder="例如: 腹腔鏡手術影片">
                     </div>
-                    <div class="mb-3">
-                        <label>資料來源</label>
-                        <div class="input-group">
-                            <span class="input-group-text">URL</span>
-                            <input type="text" class="form-control" id="urlInput" value="https://example.com/demo-video.mp4">
-                            <button class="btn btn-outline-secondary" type="button" onclick="fillTestUrl()">帶入測試連結</button>
-                        </div>
-                        <div class="form-text">為方便演示 Header，此處使用 URL 模式</div>
+                </div>
+
+                <label class="form-label fw-bold">選擇資料來源：</label>
+                <div class="btn-group w-100 mb-3" role="group">
+                    <input type="radio" class="btn-check" name="sourceType" id="modeUrl" autocomplete="off" checked onclick="toggleMode('url')">
+                    <label class="btn btn-outline-success" for="modeUrl"><i class="fab fa-google"></i> Google 雲端連結 (推薦)</label>
+
+                    <input type="radio" class="btn-check" name="sourceType" id="modeFile" autocomplete="off" onclick="toggleMode('file')">
+                    <label class="btn btn-outline-secondary" for="modeFile"><i class="fas fa-file-upload"></i> 本機檔案 (限 5MB)</label>
+                </div>
+
+                <div id="urlArea" class="p-3 bg-light border rounded mb-3">
+                    <label class="form-label">貼上影片連結 (Google Drive / YouTube / MP4 URL)</label>
+                    <div class="input-group mb-2">
+                        <input type="text" class="form-control" id="urlInput" placeholder="https://drive.google.com/file/d/...">
+                        <button class="btn btn-outline-secondary" type="button" onclick="pasteTestLink()">測試連結</button>
                     </div>
-                    <button type="button" class="btn btn-success w-100" onclick="mockApiUpload()">
-                        <i class="fas fa-upload"></i> 發送 API 請求 (POST)
-                    </button>
-                </form>
+                    <div class="form-text text-primary">
+                        <i class="fas fa-magic"></i> 系統會自動將 Google Drive 連結轉換為播放格式。
+                    </div>
+                </div>
+
+                <div id="fileArea" class="p-3 bg-light border rounded mb-3 d-none">
+                    <label class="form-label">選擇檔案</label>
+                    <input type="file" class="form-control" id="fileInput" accept="video/*, audio/*">
+                </div>
+
+                <button type="button" class="btn btn-success w-100 py-2" onclick="handleSave()">
+                    <i class="fas fa-save"></i> 儲存 Metadata
+                </button>
             </div>
         </div>
     </div>
@@ -123,183 +136,156 @@
         <div class="card shadow-sm mb-3">
             <div class="card-body">
                 <div class="input-group">
+                    <span class="input-group-text">Patient ID</span>
                     <input type="text" class="form-control" id="searchId" value="12345">
-                    <button class="btn btn-dark" onclick="mockApiQuery()">
-                        <i class="fas fa-search"></i> 發送查詢 (GET)
-                    </button>
+                    <button class="btn btn-dark" onclick="runQuery()">查詢</button>
                 </div>
             </div>
         </div>
-        <div class="card">
-            <div class="card-body text-center text-muted">
-                (查詢結果將顯示於此，請先觀察下方 Log)
-                <div id="queryResultArea" class="mt-3 text-start"></div>
+        
+        <div class="table-responsive bg-white rounded shadow-sm p-3 mb-3">
+            <div class="d-flex justify-content-between mb-2">
+                <strong>影片清單</strong>
+                <button class="btn btn-sm btn-outline-danger" onclick="clearDB()">清空紀錄</button>
+            </div>
+            <table class="table table-hover align-middle">
+                <thead class="table-light">
+                    <tr>
+                        <th width="10%">來源</th>
+                        <th>描述</th>
+                        <th width="15%">操作</th>
+                    </tr>
+                </thead>
+                <tbody id="resultList"></tbody>
+            </table>
+        </div>
+
+        <div id="playerSection" class="d-none">
+            <div class="card border-success">
+                <div class="card-header bg-dark text-white d-flex justify-content-between">
+                    <span id="playerTitle">播放中</span>
+                    <button class="btn btn-sm btn-outline-light" onclick="closePlayer()">關閉</button>
+                </div>
+                <div class="card-body p-0 bg-black">
+                    <div id="mediaContainer" class="media-viewer"></div>
+                </div>
             </div>
         </div>
     </div>
 </div>
 
 <div class="console-panel">
-    <div class="console-header">
-        <span><i class="fas fa-terminal"></i> 系統後台通訊監控 (Network Traffic)</span>
-        <button class="btn btn-sm btn-outline-light" onclick="clearLog()">清除 Log</button>
-    </div>
-    <div id="consoleOutput">
-        <div class="text-muted">// 等待登入...</div>
-    </div>
+    <div class="fw-bold border-bottom mb-2 pb-1">System Traffic Log</div>
+    <div id="consoleOutput"></div>
 </div>
 
 <script>
     let accessToken = null;
+    let mockDB = [];
+    const STORAGE_KEY = 'fhir_cloud_db';
 
-    // --- 輔助：寫入 Log 面板 ---
-    function logToConsole(method, url, headers, status, body) {
-        const consoleDiv = document.getElementById('consoleOutput');
-        const time = new Date().toLocaleTimeString();
-        
-        let headerHtml = "";
-        for (const [key, value] of Object.entries(headers)) {
-            // 特別高亮 Authorization
-            if (key === "Authorization") {
-                headerHtml += `<div>  ${key}: <span class="log-token">${value}</span></div>`;
-            } else {
-                headerHtml += `<div>  ${key}: ${value}</div>`;
-            }
-        }
-
-        const html = `
-            <div class="log-entry">
-                <div><b style="color:cyan">[${time}] ${method}</b> ${url}</div>
-                <div style="color: #aaa; font-size: 0.8em;">REQUEST HEADERS:</div>
-                ${headerHtml}
-                <div style="color: ${status === 200 || status === 201 ? '#00ff00' : '#ff4d4d'}; margin-top:5px;">
-                    RESPONSE: ${status} ${status === 200 ? 'OK' : (status === 201 ? 'Created' : 'Unauthorized')}
-                </div>
-            </div>
-        `;
-        consoleDiv.innerHTML += html;
-        consoleDiv.scrollTop = consoleDiv.scrollHeight; // 自動捲動到底部
+    // --- 日誌 ---
+    function log(msg, type='info') {
+        const div = document.getElementById('consoleOutput');
+        const color = type === 'auth' ? 'gold' : (type === 'api' ? '#00ff00' : 'white');
+        div.innerHTML += `<div class="log-entry" style="color:${color}">[${new Date().toLocaleTimeString()}] ${msg}</div>`;
+        div.scrollTop = div.scrollHeight;
     }
 
-    function clearLog() {
-        document.getElementById('consoleOutput').innerHTML = '<div class="text-muted">// Log 已清除</div>';
-    }
-
-    // --- 1. 登入 (取得 Token) ---
+    // --- 登入/登出 ---
     function doLogin() {
-        // 模擬從 Keycloak 取得的 JWT Token
-        const mockToken = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJEci5XYW5nIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c";
+        accessToken = "Bearer-Token-XYZ";
         
-        accessToken = mockToken;
-        
+        // 讀取 LocalStorage
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) mockDB = JSON.parse(saved);
+
         document.getElementById('loginSection').classList.add('d-none');
         document.getElementById('mainSystemSection').classList.remove('d-none');
         document.getElementById('navUserStatus').innerText = "Dr.Wang (已授權)";
-        document.getElementById('navUserStatus').classList.add('text-warning');
         document.getElementById('navLogoutBtn').classList.remove('d-none');
         
-        // 顯示 Log
-        const consoleDiv = document.getElementById('consoleOutput');
-        consoleDiv.innerHTML += `
-            <div class="log-entry">
-                <div style="color: gold">>>> 登入成功！取得 OAuth2 Access Token <<<</div>
-                <div class="log-token" style="font-size:0.7em;">${mockToken}</div>
-            </div>
-        `;
-        
+        log(`登入成功。Authorization: Bearer ${accessToken}`, 'auth');
+        log(`已載入 ${mockDB.length} 筆歷史資料。`);
         switchPage('upload');
     }
 
-    // --- 2. 登出 (銷毀 Token) ---
     function doLogout() {
         accessToken = null;
+        mockDB = [];
         document.getElementById('loginSection').classList.remove('d-none');
         document.getElementById('mainSystemSection').classList.add('d-none');
-        document.getElementById('navUserStatus').innerText = "訪客";
         document.getElementById('navLogoutBtn').classList.add('d-none');
-        document.getElementById('uploadForm').reset();
-        
-        const consoleDiv = document.getElementById('consoleOutput');
-        consoleDiv.innerHTML += `<div class="log-entry" style="color:red">>>> 使用者登出 (Token 已銷毀) <<<</div>`;
+        log("使用者登出。", 'auth');
     }
 
-    // --- 3. 模擬上傳 API ---
-    function mockApiUpload() {
-        if (!accessToken) {
-            alert("Token 失效，請重新登入");
-            doLogout();
-            return;
-        }
-
-        const pId = document.getElementById('pIdInput').value;
-        const url = document.getElementById('urlInput').value;
-        const desc = document.getElementById('descInput').value;
-
-        // 模擬 API 請求資料
-        const apiMethod = "POST";
-        const apiUrl = "https://fhir-server.hospital.org/DocumentReference";
-        const headers = {
-            "Content-Type": "application/json",
-            "Authorization": "Bearer " + accessToken // 這裡就是重點！
-        };
-
-        // 模擬網路延遲
-        setTimeout(() => {
-            logToConsole(apiMethod, apiUrl, headers, 201, "Created");
-            alert("上傳成功！(請查看下方 Log 的 Header 資訊)");
-            switchPage('query');
-        }, 500);
-    }
-
-    // --- 4. 模擬查詢 API ---
-    function mockApiQuery() {
-        if (!accessToken) {
-             // 模擬 Token 過期
-             logToConsole("GET", "https://fhir-server/...", {}, 401, "Unauthorized");
-             alert("Session Expired: Token 無效或過期");
-             doLogout();
-             return;
-        }
-
-        const pId = document.getElementById('searchId').value;
-        
-        const apiMethod = "GET";
-        const apiUrl = `https://fhir-server.hospital.org/DocumentReference?patient=${pId}`;
-        const headers = {
-            "Accept": "application/fhir+json",
-            "Authorization": "Bearer " + accessToken // 這裡就是重點！
-        };
-
-        setTimeout(() => {
-            logToConsole(apiMethod, apiUrl, headers, 200, "OK");
-            
-            // 簡單顯示結果
-            const resultArea = document.getElementById('queryResultArea');
-            resultArea.innerHTML = `
-                <div class="alert alert-success">
-                    <strong>查詢成功</strong><br>
-                    Patient ID: ${pId}<br>
-                    驗證方式: Bearer Token (見下方 Log)
-                </div>
-            `;
-        }, 500);
-    }
-
-    // --- 輔助功能 ---
+    // --- 介面切換 ---
     function switchPage(page) {
         document.getElementById('page-upload').classList.add('d-none');
         document.getElementById('page-query').classList.add('d-none');
         document.getElementById('tab-upload').classList.remove('active');
         document.getElementById('tab-query').classList.remove('active');
-        
         document.getElementById('page-' + page).classList.remove('d-none');
         document.getElementById('tab-' + page).classList.add('active');
     }
 
-    function fillTestUrl() {
+    function toggleMode(mode) {
+        if(mode === 'url') {
+            document.getElementById('urlArea').classList.remove('d-none');
+            document.getElementById('fileArea').classList.add('d-none');
+        } else {
+            document.getElementById('urlArea').classList.add('d-none');
+            document.getElementById('fileArea').classList.remove('d-none');
+        }
+    }
+
+    function pasteTestLink() {
+        // 這是 Google 官方的測試影片 (Big Buck Bunny)
         document.getElementById('urlInput').value = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4";
     }
-</script>
 
-</body>
-</html>
+    // --- 核心功能：儲存 ---
+    function handleSave() {
+        if (!accessToken) return alert("請先登入");
+
+        const pId = document.getElementById('pIdInput').value;
+        const desc = document.getElementById('descInput').value;
+        const isUrlMode = document.getElementById('modeUrl').checked;
+
+        let record = {
+            id: Date.now(),
+            patientId: pId,
+            description: desc || "未命名影像",
+            type: 'unknown',
+            content: null
+        };
+
+        if (isUrlMode) {
+            // === 連結模式 ===
+            const url = document.getElementById('urlInput').value.trim();
+            if (!url) return alert("請輸入連結");
+            
+            record.type = 'url';
+            record.content = url;
+            
+            // 判斷是否為 Google Drive，若是則標記
+            if (url.includes('drive.google.com')) {
+                record.isDrive = true;
+                // 自動轉換 URL 格式為 Preview 模式 (較穩定)
+                // 從 /view 轉為 /preview
+                record.content = url.replace('/view', '/preview'); 
+            }
+            saveRecord(record);
+
+        } else {
+            // === 檔案模式 ===
+            const fileInput = document.getElementById('fileInput');
+            if (!fileInput.files[0]) return alert("請選擇檔案");
+            const file = fileInput.files[0];
+            
+            if (file.size > 5 * 1024 * 1024) return alert("本機檔案限制 5MB (LocalStorage 限制)");
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                record.type = file.type.includes('audio') ? 'audio' : 'video';
+                record.content = e.target.result; // Base64
