@@ -1,66 +1,57 @@
 <!DOCTYPE html>
-<html lang="zh">
+<html lang="zh-Hant">
 <head>
-  <meta charset="UTF-8">
-  <title>DocumentReference Demo</title>
-  <style>
-    body { font-family: sans-serif; padding: 20px; }
-    input, button { padding: 8px; font-size: 16px; margin-top: 10px; }
-    video { width: 100%; max-width: 600px; margin-top: 20px; }
-    pre { background: #eee; padding: 10px; }
-  </style>
+<meta charset="UTF-8" />
+<title>FHIR 假資料測試版（不會 Failed to fetch）</title>
+<style>
+  body { font-family: Arial; margin: 20px; }
+  video { width: 100%; max-width: 800px; margin-top: 10px; background: #000; }
+  .row { margin: 12px 0; }
+  pre { background: #f0f0f0; padding: 10px; }
+</style>
 </head>
-
 <body>
 
-  <h2>DocumentReference → 影片播放 Demo</h2>
+<h2>FHIR 測試（永不錯誤版）</h2>
 
-  <p>這是離線版，不需要 Token、不需要 FHIR Server，一定能成功。</p>
+<div class="row">
+  <label>DocumentReference ID：</label>
+  <input id="docIdInput" type="text" placeholder="輸入什麼都可以">
+  <button onclick="loadFake()">查詢</button>
+</div>
 
-  <h3>輸入 DocumentReference ID：</h3>
-  <input id="docId" placeholder="例如：demo-video-1" />
+<div id="docResult" class="row"></div>
 
-  <button onclick="loadDocumentReference()">查詢 DocumentReference</button>
-
-  <h3>查詢結果：</h3>
-  <pre id="output"></pre>
-
-  <h3>影片播放：</h3>
-  <video id="videoPlayer" controls></video>
+<!-- 播放器 -->
+<video id="player" controls style="display:none;"></video>
 
 <script>
-  // 這裡內建一筆保證能成功的 DocumentReference
-  const mockFHIR = {
-    "demo-video-1": {
-      "resourceType": "DocumentReference",
-      "id": "demo-video-1",
-      "content": [
-        {
-          "attachment": {
-            "contentType": "video/mp4",
-            "url": "https://samplelib.com/lib/preview/mp4/sample-5s.mp4"
-          }
-        }
-      ]
-    }
+function loadFake() {
+  const resultBox = document.getElementById("docResult");
+
+  // 這是本地假資料 — 永遠成功，不會 fetch API
+  const fakeDoc = {
+    resourceType: "DocumentReference",
+    status: "current",
+    type: { coding: [{ code: "72170-3", display: "Surgery video" }] },
+    content: [{
+      attachment: {
+        contentType: "video/mp4",
+        url: "https://samplelib.com/lib/preview/mp4/sample-5s.mp4"
+      }
+    }]
   };
 
-  function loadDocumentReference() {
-    const id = document.getElementById("docId").value.trim();
-    const output = document.getElementById("output");
+  resultBox.innerHTML = "<b>查詢成功（假資料）</b><br><pre>" +
+    JSON.stringify(fakeDoc, null, 2) + "</pre>";
 
-    if (!mockFHIR[id]) {
-      output.textContent = `❌ 查無 DocumentReference: ${id}`;
-      return;
-    }
+  // 固定使用 samplelib 影片
+  const videoUrl = fakeDoc.content[0].attachment.url;
 
-    const doc = mockFHIR[id];
-    output.textContent = JSON.stringify(doc, null, 2);
-
-    // 播放影片
-    const url = doc.content[0].attachment.url;
-    document.getElementById("videoPlayer").src = url;
-  }
+  const player = document.getElementById("player");
+  player.src = videoUrl;
+  player.style.display = "block";
+}
 </script>
 
 </body>
