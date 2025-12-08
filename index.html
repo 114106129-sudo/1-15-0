@@ -2,88 +2,154 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="UTF-8" />
-<title>Google Drive 影片播放器</title>
+<title>學號專屬影片系統</title>
 <style>
-  body { font-family: Arial; margin: 20px; }
-  video { width: 100%; max-width: 800px; margin-top: 10px; }
+  body { font-family: Arial; margin: 25px; }
+  video { width: 100%; max-width: 800px; margin-top: 10px; background: black; }
   .row { margin: 12px 0; }
+  input, select { padding: 6px; font-size: 14px; }
+  button { padding: 6px 10px; font-size: 14px; cursor:pointer; }
+  #videoSection { margin-top: 20px; }
 </style>
 </head>
 <body>
-<h2>Google Drive 影片播放器</h2>
 
-<!-- 選擇影片 -->
+<h2>🎬 學號專屬影片瀏覽系統</h2>
+
+<!-- 輸入學號 -->
 <div class="row">
-  <label>選擇影片：</label>
-  <select id="videoSelect">
-    <option value="1pg73miCweFbdfBVbv5GvgTB2anIaM0ey">範例1</option>
-    <option value="1fHOjILwP791ZljjIT7O1VUzr4ojHkCtC">範例2</option>
-  </select>
+  <label>請輸入學號：</label>
+  <input id="stuIdInput" placeholder="例如：114106129">
+  <button onclick="loadVideos()">查詢專屬影片</button>
 </div>
 
-<!-- 顯示影片 -->
-<video id="player" controls></video>
+<!-- 查詢結果 -->
+<div id="result"></div>
 
-<div class="row">
-  <label>影片總時長： </label>
+<!-- 影片選單 -->
+<div id="videoSection" style="display:none;">
+  <label>選擇影片：</label>
+  <select id="videoSelect"></select>
+</div>
+
+<!-- 播放器 -->
+<video id="player" controls style="display:none;"></video>
+
+<!-- 時長 -->
+<div class="row" id="durationRow" style="display:none;">
+  <label>影片總時長：</label>
   <span id="duration">--:--</span>
 </div>
 
-<!-- 設定起始位置 -->
-<div class="row">
-  <label>從哪個時間開始 (秒 或 mm:ss)：</label>
-  <input id="startInput" type="text" placeholder="例如：120 或 2:30">
-  <button onclick="seekTo()">從該時間開始播放</button>
+<!-- 時間跳轉 -->
+<div class="row" id="seekRow" style="display:none;">
+  <label>跳到時間點 (秒 或 mm:ss)：</label>
+  <input id="timeInput" placeholder="例如：120 或 2:30">
+  <button onclick="seekTo()">跳轉播放</button>
 </div>
 
 <script>
-const player = document.getElementById("player");
-const videoSelect = document.getElementById("videoSelect");
-const durationLabel = document.getElementById("duration");
+// 模擬 DocumentReference（依學號查影片）
+const mockDB = {
+  "114106129": [
+    {
+      name: "範例 1",
+      driveId: "1pg73miCweFbdfBVbv5GvgTB2anIaM0ey"
+    },
+    {
+      name: "範例 2",
+      driveId: "1fHOjILwP791ZljjIT7O1VUzr4ojHkCtC"
+    }
+  ]
+};
 
-// 將 Google Drive ID 轉成可直接播放的 URL
-function getDriveUrl(id) {
+// Google Drive mp4 轉有效播放 URL
+function driveUrl(id) {
   return `https://drive.google.com/uc?export=download&id=${id}`;
 }
 
-// 載入影片
-function loadVideo() {
-  const id = videoSelect.value;
-  player.src = getDriveUrl(id);
-  durationLabel.textContent = "--:--";
+const player = document.getElementById("player");
+const videoSelect = document.getElementById("videoSelect");
+
+// 查詢影片
+function loadVideos() {
+  const stuId = document.getElementById("stuIdInput").value.trim();
+  const result = document.getElementById("result");
+
+  if (!stuId) {
+    alert("請輸入學號");
+    return;
+  }
+
+  const videos = mockDB[stuId];
+
+  if (!videos) {
+    result.innerHTML = `<span style="color:red;">❌ 查無此學號的影片</span>`;
+    document.getElementById("videoSection").style.display = "none";
+    player.style.display = "none";
+    return;
+  }
+
+  // 顯示查到的影片
+  result.innerHTML = `🔍 找到 ${videos.length} 部影片`;
+
+  // 塞進下拉選單
+  videoSelect.innerHTML = "";
+  videos.forEach((v, idx) => {
+    const op = document.createElement("option");
+    op.value = v.driveId;
+    op.textContent = v.name;
+    videoSelect.appendChild(op);
+  });
+
+  document.getElementById("videoSection").style.display = "block";
+  document.getElementById("durationRow").style.display = "block";
+  document.getElementById("seekRow").style.display = "block";
+  player.style.display = "block";
+
+  loadVideo();
 }
 
+// 切換影片
+videoSelect.addEventListener("change", loadVideo);
+
+// 載入影片
+function loadVideo() {
+  const driveId = videoSelect.value;
+  const url = driveUrl(driveId);
+
+  player.src = url;
+  document.getElementById("duration").textContent = "--:--";
+}
+
+// 顯示影片時長
 player.addEventListener("loadedmetadata", () => {
   const d = player.duration;
   const min = Math.floor(d / 60);
   const sec = Math.floor(d % 60).toString().padStart(2, "0");
-  durationLabel.textContent = `${min}:${sec}`;
+  document.getElementById("duration").textContent = `${min}:${sec}`;
 });
 
-// 支援時間格式 (秒 或 mm:ss 或 hh:mm:ss)
+// 轉換 mm:ss → 秒
 function parseTime(input) {
   if (input.includes(":")) {
-    const parts = input.split(":").map(Number);
-    if (parts.length === 2) return parts[0] * 60 + parts[1];
-    if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+    const p = input.split(":").map(Number);
+    if (p.length === 2) return p[0] * 60 + p[1];
+    if (p.length === 3) return p[0] * 3600 + p[1] * 60 + p[2];
   }
   return Number(input);
 }
 
+// 跳轉影片
 function seekTo() {
-  const text = document.getElementById("startInput").value.trim();
-  const t = parseTime(text);
-  if (!isNaN(t)) {
-    player.currentTime = t;
-    player.play();
-  } else {
-    alert("時間格式錯誤！");
+  const t = parseTime(document.getElementById("timeInput").value.trim());
+  if (isNaN(t)) {
+    alert("時間格式錯誤");
+    return;
   }
+  player.currentTime = t;
+  player.play();
 }
-
-// 預設載入
-loadVideo();
-videoSelect.addEventListener("change", loadVideo);
 </script>
 
 </body>
