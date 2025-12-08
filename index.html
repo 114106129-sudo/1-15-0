@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>FHIR 雲端影像系統 (修復登入版)</title>
+    <title>FHIR 影像系統 (CRUD 完整版)</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     
@@ -28,13 +28,16 @@
         }
         .log-entry { border-bottom: 1px solid #333; margin-bottom: 4px; }
         .d-none { display: none !important; }
+
+        /* 按鈕群組微調 */
+        .btn-group-sm > .btn { margin-right: 2px; }
     </style>
 </head>
 <body>
 
 <nav class="navbar navbar-expand-lg navbar-dark">
     <div class="container-fluid">
-        <a class="navbar-brand" href="#"><i class="fab fa-google-drive"></i> FHIR Cloud System</a>
+        <a class="navbar-brand" href="#"><i class="fab fa-google-drive"></i> FHIR CRUD System</a>
         <div class="d-flex align-items-center">
             <span id="navUserStatus" class="text-light me-3 small">訪客</span>
             <button id="navLogoutBtn" class="btn btn-light btn-sm d-none text-success fw-bold" onclick="doLogout()">
@@ -59,9 +62,6 @@
                     模擬 OAuth2 登入
                 </button>
             </div>
-            <div class="mt-3 text-center text-muted small">
-                登入後可存取 Google Cloud 連結紀錄
-            </div>
         </div>
     </div>
 </div>
@@ -71,12 +71,12 @@
     <ul class="nav nav-pills mb-3 nav-fill bg-white rounded shadow-sm p-2">
         <li class="nav-item">
             <button class="nav-link active" id="tab-upload" onclick="switchPage('upload')">
-                <i class="fas fa-cloud-upload-alt"></i> 1. 上傳 / 註冊
+                <i class="fas fa-plus-circle"></i> 1. 新增資料
             </button>
         </li>
         <li class="nav-item">
             <button class="nav-link" id="tab-query" onclick="switchPage('query')">
-                <i class="fas fa-photo-video"></i> 2. 調閱影像
+                <i class="fas fa-list-alt"></i> 2. 管理與調閱
             </button>
         </li>
     </ul>
@@ -84,7 +84,7 @@
     <div id="page-upload">
         <div class="card shadow-sm">
             <div class="card-body">
-                <h5 class="card-title text-success">建立 DocumentReference</h5>
+                <h5 class="card-title text-success">新增 DocumentReference</h5>
                 <hr>
                 
                 <div class="row mb-3">
@@ -143,15 +143,15 @@
         
         <div class="table-responsive bg-white rounded shadow-sm p-3 mb-3">
             <div class="d-flex justify-content-between mb-2">
-                <strong>影片清單</strong>
-                <button class="btn btn-sm btn-outline-danger" onclick="clearDB()">清空紀錄</button>
+                <strong>查詢結果</strong>
+                <small class="text-muted">操作說明：播放 | 編輯描述 | 刪除</small>
             </div>
             <table class="table table-hover align-middle">
                 <thead class="table-light">
                     <tr>
                         <th width="10%">來源</th>
                         <th>描述</th>
-                        <th width="15%">操作</th>
+                        <th width="25%">操作 (CRUD)</th>
                     </tr>
                 </thead>
                 <tbody id="resultList"></tbody>
@@ -173,57 +173,37 @@
 </div>
 
 <div class="console-panel">
-    <div class="fw-bold border-bottom mb-2 pb-1">System Traffic Log</div>
+    <div class="fw-bold border-bottom mb-2 pb-1">FHIR API Simulation Log</div>
     <div id="consoleOutput"></div>
 </div>
 
 <script>
     let accessToken = null;
     let mockDB = [];
-    const STORAGE_KEY = 'fhir_cloud_db';
+    const STORAGE_KEY = 'fhir_cloud_db_v2';
 
+    // --- LOG UTILS ---
     function log(msg, type='info') {
         const div = document.getElementById('consoleOutput');
-        const color = type === 'auth' ? 'gold' : (type === 'api' ? '#00ff00' : 'white');
+        const color = type === 'auth' ? 'gold' : (type === 'api' ? '#00ff00' : (type === 'warn' ? 'orange' : 'white'));
         div.innerHTML += `<div class="log-entry" style="color:${color}">[${new Date().toLocaleTimeString()}] ${msg}</div>`;
         div.scrollTop = div.scrollHeight;
     }
 
-    // --- 修正後的登入函式 ---
+    // --- AUTH ---
     function doLogin() {
-        try {
-            accessToken = "Bearer-Token-XYZ";
-            
-            // 讀取 LocalStorage
-            const saved = localStorage.getItem(STORAGE_KEY);
-            if (saved) {
-                mockDB = JSON.parse(saved);
-            } else {
-                mockDB = [];
-            }
+        accessToken = "Bearer-Token-XYZ";
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) mockDB = JSON.parse(saved);
+        else mockDB = [];
 
-            // UI 切換
-            const loginSec = document.getElementById('loginSection');
-            const mainSec = document.getElementById('mainSystemSection');
-            const status = document.getElementById('navUserStatus');
-            const logoutBtn = document.getElementById('navLogoutBtn');
-
-            if(loginSec && mainSec && status && logoutBtn) {
-                loginSec.classList.add('d-none');
-                mainSec.classList.remove('d-none');
-                status.innerText = "Dr.Wang (已授權)";
-                logoutBtn.classList.remove('d-none');
-                
-                log(`登入成功。Authorization: Bearer ${accessToken}`, 'auth');
-                log(`已載入 ${mockDB.length} 筆歷史資料。`);
-                switchPage('upload');
-            } else {
-                alert("介面元件遺失，請重新整理頁面。");
-            }
-        } catch (error) {
-            console.error(error);
-            alert("登入發生錯誤：" + error.message);
-        }
+        document.getElementById('loginSection').classList.add('d-none');
+        document.getElementById('mainSystemSection').classList.remove('d-none');
+        document.getElementById('navUserStatus').innerText = "Dr.Wang (已授權)";
+        document.getElementById('navLogoutBtn').classList.remove('d-none');
+        
+        log(`登入成功。Authorization: ${accessToken}`, 'auth');
+        switchPage('upload');
     }
 
     function doLogout() {
@@ -235,6 +215,7 @@
         log("使用者登出。", 'auth');
     }
 
+    // --- UI NAVIGATION ---
     function switchPage(page) {
         document.getElementById('page-upload').classList.add('d-none');
         document.getElementById('page-query').classList.add('d-none');
@@ -258,6 +239,7 @@
         document.getElementById('urlInput').value = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4";
     }
 
+    // --- CRUD: CREATE (上傳) ---
     function handleSave() {
         if (!accessToken) return alert("請先登入");
 
@@ -266,7 +248,7 @@
         const isUrlMode = document.getElementById('modeUrl').checked;
 
         let record = {
-            id: Date.now(),
+            id: Date.now(), // 使用 timestamp 當作唯一 ID
             patientId: pId,
             description: desc || "未命名影像",
             type: 'unknown',
@@ -276,21 +258,17 @@
         if (isUrlMode) {
             const url = document.getElementById('urlInput').value.trim();
             if (!url) return alert("請輸入連結");
-            
             record.type = 'url';
             record.content = url;
-            
             if (url.includes('drive.google.com')) {
                 record.isDrive = true;
                 record.content = url.replace('/view', '/preview'); 
             }
             saveRecord(record);
-
         } else {
             const fileInput = document.getElementById('fileInput');
             if (!fileInput.files[0]) return alert("請選擇檔案");
             const file = fileInput.files[0];
-            
             if (file.size > 5 * 1024 * 1024) return alert("本機檔案限制 5MB");
 
             const reader = new FileReader();
@@ -305,20 +283,20 @@
 
     function saveRecord(record) {
         mockDB.push(record);
-        try {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(mockDB));
-            log(`POST /DocumentReference 成功 (Patient: ${record.patientId})`, 'api');
-            alert("上傳成功！");
-            document.getElementById('urlInput').value = "";
-            document.getElementById('fileInput').value = "";
-            switchPage('query');
-            runQuery();
-        } catch(e) {
-            alert("儲存失敗 (空間不足，請清空紀錄)");
-        }
+        updateStorage();
+        log(`POST /DocumentReference (Created ID: ${record.id})`, 'api');
+        alert("新增成功！");
+        
+        // 清空欄位並跳轉
+        document.getElementById('urlInput').value = "";
+        document.getElementById('fileInput').value = "";
+        switchPage('query');
+        runQuery();
     }
 
+    // --- CRUD: READ (查詢) ---
     function runQuery() {
+        if (!accessToken) return;
         const pId = document.getElementById('searchId').value;
         const list = document.getElementById('resultList');
         list.innerHTML = "";
@@ -337,22 +315,64 @@
             else if (item.type === 'url') badge = '<span class="badge bg-warning text-dark">URL</span>';
             else badge = '<span class="badge bg-secondary">File</span>';
 
-            const dataStr = encodeURIComponent(JSON.stringify(item));
-            
+            // 將 ID 傳入 function
             list.innerHTML += `
                 <tr>
                     <td>${badge}</td>
                     <td>${item.description}</td>
-                    <td><button class="btn btn-sm btn-primary" onclick="playMedia('${dataStr}')">播放</button></td>
+                    <td>
+                        <button class="btn btn-sm btn-primary" onclick="playData(${item.id})"><i class="fas fa-play"></i></button>
+                        <button class="btn btn-sm btn-warning" onclick="editData(${item.id})"><i class="fas fa-edit"></i></button>
+                        <button class="btn btn-sm btn-danger" onclick="deleteData(${item.id})"><i class="fas fa-trash"></i></button>
+                    </td>
                 </tr>
             `;
         });
     }
 
-    function playMedia(dataStr) {
-        const data = JSON.parse(decodeURIComponent(dataStr));
-        const container = document.getElementById('mediaContainer');
+    // --- CRUD: UPDATE (修改描述) ---
+    function editData(id) {
+        const record = mockDB.find(r => r.id === id);
+        if (!record) return;
+
+        // 使用 Prompt 簡單模擬編輯視窗
+        const newDesc = prompt("請輸入新的描述 (Update Description):", record.description);
         
+        if (newDesc !== null && newDesc !== record.description) {
+            record.description = newDesc;
+            updateStorage();
+            log(`PUT /DocumentReference/${id} (Updated Description)`, 'api');
+            runQuery(); // 重新渲染列表
+        }
+    }
+
+    // --- CRUD: DELETE (刪除單筆) ---
+    function deleteData(id) {
+        if(!confirm("確定要刪除這筆資料嗎？此動作無法復原。")) return;
+
+        // 過濾掉該 ID
+        mockDB = mockDB.filter(r => r.id !== id);
+        updateStorage();
+        
+        log(`DELETE /DocumentReference/${id}`, 'warn'); // 用橘色顯示刪除
+        runQuery(); // 重新渲染列表
+    }
+
+    // --- UTILS: Storage Update ---
+    function updateStorage() {
+        try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(mockDB));
+        } catch(e) {
+            alert("儲存空間不足");
+        }
+    }
+
+    // --- PLAYBACK ---
+    function playData(id) {
+        const data = mockDB.find(r => r.id === id);
+        if(!data) return;
+
+        const container = document.getElementById('mediaContainer');
         document.getElementById('playerSection').classList.remove('d-none');
         document.getElementById('playerTitle').innerText = data.description;
 
@@ -370,14 +390,6 @@
     function closePlayer() {
         document.getElementById('playerSection').classList.add('d-none');
         document.getElementById('mediaContainer').innerHTML = "";
-    }
-
-    function clearDB() {
-        if(confirm("確定刪除紀錄？")) {
-            localStorage.removeItem(STORAGE_KEY);
-            mockDB = [];
-            runQuery();
-        }
     }
 </script>
 
