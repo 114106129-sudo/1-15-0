@@ -2,7 +2,7 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="UTF-8" />
-<title>學號登入影片系統</title>
+<title>學號影片播放系統</title>
 <style>
   body { font-family: Arial; margin: 20px; }
   section { margin-bottom: 25px; padding: 15px; border: 1px solid #ccc; border-radius: 8px; }
@@ -11,7 +11,7 @@
 </head>
 <body>
 
-<h2>🎥 學號登入 + 上傳 + 播放 系統</h2>
+<h2>🎥 學號影片播放系統</h2>
 
 <!-- 1️⃣ 學號登入 -->
 <section id="loginSection">
@@ -22,38 +22,43 @@
   <p id="loginMsg" style="color:red;"></p>
 </section>
 
-<!-- 2️⃣ 影片上傳 -->
-<section id="uploadSection" style="display:none;">
-  <h3>上傳影片</h3>
-  <input type="file" id="fileInput" accept="video/mp4" />
-  <button onclick="uploadVideo()">開始上傳</button>
-  <p id="uploadStatus"></p>
-</section>
-
-<!-- 3️⃣ 影片選單 -->
+<!-- 2️⃣ 影片選單 -->
 <section id="videoSelectSection" style="display:none;">
   <h3>選擇影片播放</h3>
   <label>影片列表：</label>
   <select id="videoSelect"></select>
 </section>
 
-<!-- 4️⃣ 影片播放器 -->
+<!-- 3️⃣ 播放器 -->
 <section id="playerSection" style="display:none;">
   <h3>播放器</h3>
   <video id="player" controls></video>
+
+  <p>影片時長：<span id="duration">--:--</span></p>
 
   <div>
     <label>從時間開始播放 (秒 或 mm:ss)：</label>
     <input id="startInput" type="text" placeholder="120 或 2:30">
     <button onclick="seekTo()">跳轉</button>
   </div>
-
-  <p>影片時長：<span id="duration">--:--</span></p>
 </section>
 
 <script>
-// 模擬後端資料庫：每個學號有自己的影片清單
-const userVideos = {};
+// 🎯 學號對應影片資料庫（你只要在這裡填 Drive ID）
+const videoDatabase = {
+  "411123456": [
+    { name: "手術影片 1", id: "1pg73miCweFbdfBVbv5GvgTB2anIaM0ey" },
+    { name: "示範影片 2", id: "1fHOjILwP791ZljjIT7O1VUzr4ojHkCtC" }
+  ],
+  "411888999": [
+    { name: "護理教學 1", id: "AAAABBBCCCDDDEEE111" }
+  ]
+};
+
+// Google Drive 播放網址
+function driveUrl(id) {
+  return `https://drive.google.com/uc?export=download&id=${id}`;
+}
 
 // 學號登入
 function login() {
@@ -64,66 +69,34 @@ function login() {
     msg.textContent = "❌ 請輸入學號！";
     return;
   }
-
-  msg.textContent = "";
-  alert("登入成功：" + id);
-
-  if (!userVideos[id]) userVideos[id] = [];
-
-  window.currentId = id;
-
-  document.getElementById("loginSection").style.display = "none";
-  document.getElementById("uploadSection").style.display = "block";
-  document.getElementById("videoSelectSection").style.display = "block";
-  document.getElementById("playerSection").style.display = "block";
-
-  refreshVideoList();
-}
-
-// Google Drive 上傳（透過 iframe API）
-function uploadVideo() {
-  const file = document.getElementById('fileInput').files[0];
-  const status = document.getElementById("uploadStatus");
-
-  if (!file) {
-    status.textContent = "❌ 請選擇影片！";
+  if (!videoDatabase[id]) {
+    msg.textContent = "❌ 此學號沒有影片資料";
     return;
   }
 
-  const reader = new FileReader();
-  reader.onloadend = () => {
-    // ⚠️ 這裡假裝影片已成功上傳 Google Drive（你提供 API key 後可換成真上傳）
-    const fakeDriveId = "FAKE_" + Date.now(); // 模擬 Google Drive 檔案 ID
+  msg.textContent = "";
+  window.currentId = id;
 
-    userVideos[currentId].push({
-      name: file.name,
-      driveId: fakeDriveId
-    });
+  document.getElementById("loginSection").style.display = "none";
+  document.getElementById("videoSelectSection").style.display = "block";
+  document.getElementById("playerSection").style.display = "block";
 
-    status.textContent = "✅ 上傳成功（模擬），已加入影片清單";
-    refreshVideoList();
-  };
-  reader.readAsArrayBuffer(file);
+  loadVideoList();
 }
 
-// 更新影片下拉選單
-function refreshVideoList() {
+// 載入學號的影片清單
+function loadVideoList() {
   const select = document.getElementById("videoSelect");
   select.innerHTML = "";
 
-  userVideos[currentId].forEach(v => {
+  videoDatabase[currentId].forEach(v => {
     const option = document.createElement("option");
-    option.value = v.driveId;
+    option.value = v.id;
     option.textContent = v.name;
     select.appendChild(option);
   });
 
-  if (select.value) loadVideo();
-}
-
-// 模擬 Google Drive 播放網址
-function driveUrl(id) {
-  return `https://drive.google.com/uc?export=download&id=${id}`;
+  loadVideo();
 }
 
 // 載入影片
@@ -142,7 +115,7 @@ function loadVideo() {
 
 document.getElementById("videoSelect").addEventListener("change", loadVideo);
 
-// 時間格式解析
+// 解析 mm:ss
 function parseTime(input) {
   if (input.includes(':')) {
     const parts = input.split(':').map(Number);
@@ -163,5 +136,6 @@ function seekTo() {
   }
 }
 </script>
+
 </body>
 </html>
