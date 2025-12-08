@@ -3,25 +3,23 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>FHIR 雲端影像系統 (Google Drive 支援版)</title>
+    <title>FHIR 雲端影像系統 (修復登入版)</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     
     <style>
         body { background-color: #f4f6f9; font-family: 'Segoe UI', sans-serif; padding-bottom: 250px; }
-        .navbar { background-color: #0f9d58; /* Google Green style */ } 
+        .navbar { background-color: #0f9d58; } 
         
         .login-container { height: 75vh; display: flex; justify-content: center; align-items: center; }
         .login-card { width: 100%; max-width: 400px; border: none; box-shadow: 0 10px 30px rgba(0,0,0,0.15); }
 
-        /* 播放器容器 */
         .media-viewer { 
             background: #000; width: 100%; min-height: 400px; 
             display: flex; align-items: center; justify-content: center; 
             border-radius: 8px; overflow: hidden; position: relative;
         }
         
-        /* Log 面板 */
         .console-panel {
             position: fixed; bottom: 0; left: 0; width: 100%; height: 200px;
             background-color: #212529; color: #00ff00; font-family: monospace;
@@ -52,15 +50,15 @@
             <h4><i class="fas fa-user-md"></i> 醫師登入</h4>
         </div>
         <div class="card-body p-4">
-            <form onsubmit="event.preventDefault(); doLogin();">
-                <div class="mb-3">
-                    <label>User ID</label>
-                    <input type="text" class="form-control" value="Dr.Wang" readonly>
-                </div>
-                <div class="d-grid">
-                    <button type="submit" class="btn btn-success btn-lg">模擬 OAuth2 登入</button>
-                </div>
-            </form>
+            <div class="mb-3">
+                <label>User ID</label>
+                <input type="text" class="form-control" value="Dr.Wang" readonly>
+            </div>
+            <div class="d-grid">
+                <button type="button" class="btn btn-success btn-lg" onclick="doLogin()">
+                    模擬 OAuth2 登入
+                </button>
+            </div>
             <div class="mt-3 text-center text-muted small">
                 登入後可存取 Google Cloud 連結紀錄
             </div>
@@ -103,7 +101,7 @@
                 <label class="form-label fw-bold">選擇資料來源：</label>
                 <div class="btn-group w-100 mb-3" role="group">
                     <input type="radio" class="btn-check" name="sourceType" id="modeUrl" autocomplete="off" checked onclick="toggleMode('url')">
-                    <label class="btn btn-outline-success" for="modeUrl"><i class="fab fa-google"></i> Google 雲端連結 (推薦)</label>
+                    <label class="btn btn-outline-success" for="modeUrl"><i class="fab fa-google"></i> Google 雲端連結</label>
 
                     <input type="radio" class="btn-check" name="sourceType" id="modeFile" autocomplete="off" onclick="toggleMode('file')">
                     <label class="btn btn-outline-secondary" for="modeFile"><i class="fas fa-file-upload"></i> 本機檔案 (限 5MB)</label>
@@ -184,7 +182,6 @@
     let mockDB = [];
     const STORAGE_KEY = 'fhir_cloud_db';
 
-    // --- 日誌 ---
     function log(msg, type='info') {
         const div = document.getElementById('consoleOutput');
         const color = type === 'auth' ? 'gold' : (type === 'api' ? '#00ff00' : 'white');
@@ -192,22 +189,41 @@
         div.scrollTop = div.scrollHeight;
     }
 
-    // --- 登入/登出 ---
+    // --- 修正後的登入函式 ---
     function doLogin() {
-        accessToken = "Bearer-Token-XYZ";
-        
-        // 讀取 LocalStorage
-        const saved = localStorage.getItem(STORAGE_KEY);
-        if (saved) mockDB = JSON.parse(saved);
+        try {
+            accessToken = "Bearer-Token-XYZ";
+            
+            // 讀取 LocalStorage
+            const saved = localStorage.getItem(STORAGE_KEY);
+            if (saved) {
+                mockDB = JSON.parse(saved);
+            } else {
+                mockDB = [];
+            }
 
-        document.getElementById('loginSection').classList.add('d-none');
-        document.getElementById('mainSystemSection').classList.remove('d-none');
-        document.getElementById('navUserStatus').innerText = "Dr.Wang (已授權)";
-        document.getElementById('navLogoutBtn').classList.remove('d-none');
-        
-        log(`登入成功。Authorization: Bearer ${accessToken}`, 'auth');
-        log(`已載入 ${mockDB.length} 筆歷史資料。`);
-        switchPage('upload');
+            // UI 切換
+            const loginSec = document.getElementById('loginSection');
+            const mainSec = document.getElementById('mainSystemSection');
+            const status = document.getElementById('navUserStatus');
+            const logoutBtn = document.getElementById('navLogoutBtn');
+
+            if(loginSec && mainSec && status && logoutBtn) {
+                loginSec.classList.add('d-none');
+                mainSec.classList.remove('d-none');
+                status.innerText = "Dr.Wang (已授權)";
+                logoutBtn.classList.remove('d-none');
+                
+                log(`登入成功。Authorization: Bearer ${accessToken}`, 'auth');
+                log(`已載入 ${mockDB.length} 筆歷史資料。`);
+                switchPage('upload');
+            } else {
+                alert("介面元件遺失，請重新整理頁面。");
+            }
+        } catch (error) {
+            console.error(error);
+            alert("登入發生錯誤：" + error.message);
+        }
     }
 
     function doLogout() {
@@ -219,7 +235,6 @@
         log("使用者登出。", 'auth');
     }
 
-    // --- 介面切換 ---
     function switchPage(page) {
         document.getElementById('page-upload').classList.add('d-none');
         document.getElementById('page-query').classList.add('d-none');
@@ -240,11 +255,9 @@
     }
 
     function pasteTestLink() {
-        // 這是 Google 官方的測試影片 (Big Buck Bunny)
         document.getElementById('urlInput').value = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4";
     }
 
-    // --- 核心功能：儲存 ---
     function handleSave() {
         if (!accessToken) return alert("請先登入");
 
@@ -261,31 +274,112 @@
         };
 
         if (isUrlMode) {
-            // === 連結模式 ===
             const url = document.getElementById('urlInput').value.trim();
             if (!url) return alert("請輸入連結");
             
             record.type = 'url';
             record.content = url;
             
-            // 判斷是否為 Google Drive，若是則標記
             if (url.includes('drive.google.com')) {
                 record.isDrive = true;
-                // 自動轉換 URL 格式為 Preview 模式 (較穩定)
-                // 從 /view 轉為 /preview
                 record.content = url.replace('/view', '/preview'); 
             }
             saveRecord(record);
 
         } else {
-            // === 檔案模式 ===
             const fileInput = document.getElementById('fileInput');
             if (!fileInput.files[0]) return alert("請選擇檔案");
             const file = fileInput.files[0];
             
-            if (file.size > 5 * 1024 * 1024) return alert("本機檔案限制 5MB (LocalStorage 限制)");
+            if (file.size > 5 * 1024 * 1024) return alert("本機檔案限制 5MB");
 
             const reader = new FileReader();
             reader.onload = function(e) {
                 record.type = file.type.includes('audio') ? 'audio' : 'video';
-                record.content = e.target.result; // Base64
+                record.content = e.target.result; 
+                saveRecord(record);
+            };
+            reader.readAsDataURL(file);
+        }
+    }
+
+    function saveRecord(record) {
+        mockDB.push(record);
+        try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(mockDB));
+            log(`POST /DocumentReference 成功 (Patient: ${record.patientId})`, 'api');
+            alert("上傳成功！");
+            document.getElementById('urlInput').value = "";
+            document.getElementById('fileInput').value = "";
+            switchPage('query');
+            runQuery();
+        } catch(e) {
+            alert("儲存失敗 (空間不足，請清空紀錄)");
+        }
+    }
+
+    function runQuery() {
+        const pId = document.getElementById('searchId').value;
+        const list = document.getElementById('resultList');
+        list.innerHTML = "";
+        
+        const results = mockDB.filter(r => r.patientId === pId);
+        log(`GET /DocumentReference?patient=${pId}`, 'api');
+
+        if (results.length === 0) {
+            list.innerHTML = "<tr><td colspan='3' class='text-center text-muted'>查無資料</td></tr>";
+            return;
+        }
+
+        results.forEach(item => {
+            let badge = '';
+            if (item.isDrive) badge = '<span class="badge bg-success"><i class="fab fa-google-drive"></i> G-Drive</span>';
+            else if (item.type === 'url') badge = '<span class="badge bg-warning text-dark">URL</span>';
+            else badge = '<span class="badge bg-secondary">File</span>';
+
+            const dataStr = encodeURIComponent(JSON.stringify(item));
+            
+            list.innerHTML += `
+                <tr>
+                    <td>${badge}</td>
+                    <td>${item.description}</td>
+                    <td><button class="btn btn-sm btn-primary" onclick="playMedia('${dataStr}')">播放</button></td>
+                </tr>
+            `;
+        });
+    }
+
+    function playMedia(dataStr) {
+        const data = JSON.parse(decodeURIComponent(dataStr));
+        const container = document.getElementById('mediaContainer');
+        
+        document.getElementById('playerSection').classList.remove('d-none');
+        document.getElementById('playerTitle').innerText = data.description;
+
+        if (data.isDrive) {
+            container.innerHTML = `<iframe src="${data.content}" width="100%" height="450" frameborder="0" allow="autoplay"></iframe>`;
+        } else if (data.type === 'url') {
+            container.innerHTML = `<video controls autoplay src="${data.content}" style="max-width:100%"></video>`;
+        } else if (data.type === 'audio') {
+            container.innerHTML = `<audio controls autoplay src="${data.content}"></audio>`;
+        } else {
+            container.innerHTML = `<video controls autoplay src="${data.content}" style="max-width:100%"></video>`;
+        }
+    }
+
+    function closePlayer() {
+        document.getElementById('playerSection').classList.add('d-none');
+        document.getElementById('mediaContainer').innerHTML = "";
+    }
+
+    function clearDB() {
+        if(confirm("確定刪除紀錄？")) {
+            localStorage.removeItem(STORAGE_KEY);
+            mockDB = [];
+            runQuery();
+        }
+    }
+</script>
+
+</body>
+</html>
