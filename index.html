@@ -1,90 +1,93 @@
 <!DOCTYPE html>
-<html lang="zh-TW">
+<html lang="zh-Hant">
 <head>
-  <meta charset="UTF-8">
-  <title>影片播放系統</title>
-  <style>
-    body { font-family: Arial; padding: 20px; }
-    label { font-weight: bold; }
-  </style>
+<meta charset="UTF-8" />
+<title>Google Drive 影片播放器（修正版）</title>
+<style>
+  body { font-family: Arial; margin: 20px; }
+  video { width: 100%; max-width: 800px; margin-top: 10px; background: #000; }
+  .row { margin: 10px 0; }
+</style>
 </head>
 <body>
 
-<h2>🎬 學號登入</h2>
-<input type="text" id="studentId" placeholder="請輸入學號" />
-<button onclick="login()">登入</button>
+<h2>Google Drive 影片播放器</h2>
 
-<hr>
-
-<div id="videoSection" style="display:none;">
-  <h2>🎥 影片播放</h2>
-
+<!-- 選擇影片 -->
+<div class="row">
   <label>選擇影片：</label>
-  <select id="videoSelect" onchange="loadVideo()">
-    <option value="">請選擇</option>
+  <select id="videoSelect">
+    <option value="1zLw9ea21Qo_agDrz0gNYUnAzRa0vhg-P">範例 1</option>
+    <option value="1WepliwpqEUykQIDARWWOa1SVwaUXkl6M">範例 2</option>
   </select>
+</div>
 
-  <br><br>
+<!-- 播放器 -->
+<video id="player" controls></video>
 
-  <label>開始時間（秒）：</label>
-  <input type="number" id="startTime" value="0" min="0">
-  <button onclick="setStartTime()">從這裡開始播放</button>
+<div class="row">
+  <label>影片總時長：</label>
+  <span id="duration">--:--</span>
+</div>
 
-  <br><br>
-
-  <video id="videoPlayer" width="720" controls></video>
-
-  <p id="durationInfo"></p>
+<!-- 起始時間 -->
+<div class="row">
+  <label>從哪個時間開始 (秒 或 mm:ss)：</label>
+  <input id="startInput" type="text" placeholder="例如：120 或 2:30">
+  <button onclick="seekTo()">從該時間開始播放</button>
 </div>
 
 <script>
-const videos = {
-  "114106129": [
-    { 
-      name: "範例1", 
-      url: "https://drive.google.com/uc?export=download&id=1zLw9ea21Qo_agDrz0gNYUnAzRa0vhg-P"
-    },
-    { 
-      name: "範例2", 
-      url: "https://drive.google.com/uc?export=download&id=1WepliwpqEUykQIDARWWOa1SVwaUXkl6M"
-    }
-  ]
-};
-
-function login() {
-  const id = document.getElementById("studentId").value.trim();
-  if (!videos[id]) {
-    alert("此學號沒有設定影片");
-    return;
-  }
-
-  const selector = document.getElementById("videoSelect");
-  selector.innerHTML = `<option value="">請選擇</option>`;
-
-  videos[id].forEach(v => {
-    selector.innerHTML += `<option value="${v.url}">${v.name}</option>`;
-  });
-
-  document.getElementById("videoSection").style.display = "block";
+// 將 Google Drive ID 轉成可播放 URL
+function driveUrl(id) {
+    return `https://drive.google.com/uc?export=download&id=${id}`;
 }
 
+const player = document.getElementById("player");
+const videoSelect = document.getElementById("videoSelect");
+const durationLabel = document.getElementById("duration");
+
+// 載入影片
 function loadVideo() {
-  const url = document.getElementById("videoSelect").value;
-  const video = document.getElementById("videoPlayer");
-  video.src = url;
-  
-  video.onloadedmetadata = () => {
-    document.getElementById("durationInfo").textContent =
-      "影片總長度：" + Math.floor(video.duration) + " 秒";
-  };
+    const id = videoSelect.value;
+    const url = driveUrl(id);
+    player.src = url;
+    durationLabel.textContent = "--:--";
 }
 
-function setStartTime() {
-  const time = parseInt(document.getElementById("startTime").value);
-  const video = document.getElementById("videoPlayer");
-  video.currentTime = time;
-  video.play();
+// 顯示影片時間
+player.addEventListener("loadedmetadata", () => {
+    const d = player.duration;
+    const min = Math.floor(d / 60);
+    const sec = Math.floor(d % 60).toString().padStart(2, "0");
+    durationLabel.textContent = `${min}:${sec}`;
+});
+
+// 解析時間 mm:ss
+function parseTime(input) {
+    if (input.includes(":")) {
+        const parts = input.split(":").map(Number);
+        if (parts.length === 2) return parts[0] * 60 + parts[1];
+        if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+    }
+    return Number(input);
 }
+
+// 跳轉
+function seekTo() {
+    const input = document.getElementById("startInput").value.trim();
+    const t = parseTime(input);
+    if (!isNaN(t)) {
+        player.currentTime = t;
+        player.play();
+    } else {
+        alert("時間格式錯誤！");
+    }
+}
+
+// 預設載入
+loadVideo();
+videoSelect.addEventListener("change", loadVideo);
 </script>
 
 </body>
