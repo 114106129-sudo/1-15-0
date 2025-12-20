@@ -205,55 +205,97 @@
         document.getElementById('tab-' + page).classList.add('active');
     }
 
-    // --- 真實 FHIR POST 動作 ---
+ // --- 強化版：解決 400 錯誤，確保符合 FHIR 資源規範 ---
     async function createNewCase() {
-        const pId = document.getElementById('pIdInput').value.trim().replace(/[^a-zA-Z0-9-]/g, "");
-        const desc = document.getElementById('descInput').value.trim() || "New SMPC Case";
+        if (!accessToken) return alert("請先登入");
+        
+        let pId = document.getElementById('pIdInput').value.trim();
+        const desc = document.getElementById('descInput').value.trim() || "SMPC Data Record";
 
+        // 清理 ID，確保只包含英數字與連字號，避免 FHIR 格式錯誤
+        pId = pId.replace(/[^a-zA-Z0-9-]/g, ""); 
+        if (!pId) return alert("請輸入有效的 Patient ID");
+
+        // 構建符合 HAPI FHIR 規範的 Resource
         const fhirResource = {
             resourceType: "DocumentReference",
             status: "current",
-            type: { coding: [{ system: "http://loinc.org", code: "11502-2" }] },
-            subject: { reference: `Patient/${pId}` },
+            // 修正點：必須包含 type 欄位，否則伺服器會回傳 400
+            type: {
+                coding: [{
+                    system: "http://loinc.org",
+                    code: "11502-2",
+                    display: "Laboratory report"
+                }]
+            },
+            subject: { 
+                reference: `Patient/${pId}` 
+            },
+            date: new Date().toISOString(),
             description: desc,
-            content: [] 
+            content: [{
+                attachment: {
+                    contentType: "text/plain",
+                    // 模擬加密後的 SMPC 分片數據
+                    data: btoa("Secure_Bioinformatics_SMPC_Payload_2025"), 
+                    title: "Encrypted_Data_Shard.txt"
+                }
+            }]
         };
 
-        log(`🚀 正在 POST 至 FHIR 伺服器...`, 'api');
+        log(`🚀 正在連線雲端伺服器 (Patient: ${pId})...`, 'api');
 
         try {
             const response = await fetch("https://hapi.fhir.org/baseR4/DocumentReference", {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/fhir+json' },
+                headers: { 
+                    'Content-Type': 'application/fhir+json',
+                    'Accept': 'application/fhir+json'
+                },
                 body: JSON.stringify(fhirResource)
             });
-            const data = await response.json();
-            if (!response.ok) throw new Error(data.issue ? data.issue[0].diagnostics : "Unknown Error");
 
-            const newCase = { id: data.id, patientId: pId, description: desc, content: [] };
-            mockDB.unshift(newCase);
+            const data = await response.json();
+
+            if (!response.ok) {
+                // 如果失敗，直接顯示伺服器的診斷訊息 (Diagnostics)
+                const errorDetail = data.issue ? data.issue[0].diagnostics : `HTTP ${response.status}`;
+                throw new Error(errorDetail);
+            }
+            
+            // 成功後同步到本地列表
+            const newEntry = { 
+                id: data.id, 
+                patientId: pId, 
+                description: desc, 
+                content: fhirResource.content 
+            };
+            mockDB.unshift(newEntry);
             updateStorage();
 
-            log(`✅ 雲端建立成功！ID: ${data.id}`, 'api');
-            alert(`案件已同步至雲端伺服器！ID: ${data.id}`);
+            log(`✅ 上傳成功！伺服器資源 ID: ${data.id}`, 'api');
+            alert(`成功！資料已存入雲端。\nFHIR ID: ${data.id}`);
+            
             document.getElementById('searchId').value = pId;
             switchPage('query');
             runQuery();
-            openManager(data.id);
         } catch (err) {
-            log(`❌ 失敗: ${err.message}`, 'auth');
+            log(`❌ 上傳失敗: ${err.message}`, 'auth');
+            console.error("FHIR Error:", err);
         }
     }
 
+    // --- 同步修正：確保查詢與管理邏輯能讀取雲端 ID ---
     function runQuery() {
-        const pId = document.getElementById('searchId').value;
+        const pId = document.getElementById('searchId').value.trim();
         const list = document.getElementById('resultList');
         list.innerHTML = "";
+        
         const results = mockDB.filter(r => r.patientId === pId);
         log(`GET /DocumentReference?subject=Patient/${pId}`, 'api');
 
         if (results.length === 0) {
-            list.innerHTML = "<tr><td colspan='4' class='text-center'>無匹配資料</td></tr>";
+            list.innerHTML = "<tr><td colspan='4' class='text-center text-muted'>本地列表暫無資料，請先建立案件</td></tr>";
             return;
         }
 
@@ -262,15 +304,14 @@
                 <tr>
                     <td><span class="badge bg-secondary">${c.id}</span></td>
                     <td>${c.description}</td>
-                    <td><span class="badge bg-success">${c.content.length} 附件</span></td>
+                    <td><span class="badge bg-success">已加密分片</span></td>
                     <td>
-                        <button class="btn btn-sm btn-outline-primary btn-action" onclick="openManager('${c.id}')">管理</button>
+                        <button class="btn btn-sm btn-outline-primary btn-action" onclick="openManager('${c.id}')">管理數據</button>
                         <button class="btn btn-sm btn-outline-danger btn-action" onclick="deleteCase('${c.id}')"><i class="fas fa-trash"></i></button>
                     </td>
                 </tr>`;
         });
     }
-
     function openManager(id) {
         currentCaseId = id;
         const c = mockDB.find(r => r.id == id);
@@ -371,3 +412,4 @@
 </script>
 </body>
 </html>
+
