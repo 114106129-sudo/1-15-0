@@ -3,15 +3,13 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>FHIR 案件管理系統 (Cloud Sync Edition)</title>
+    <title>FHIR 案件管理系統 (Cloud Server Sync)</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     
     <style>
         body { background-color: #f8f9fa; font-family: 'Segoe UI', sans-serif; padding-bottom: 300px; }
         .navbar { background-color: #4285f4; }
-        .login-container { height: 80vh; display: flex; justify-content: center; align-items: center; }
-        .login-card { width: 100%; max-width: 400px; border: none; box-shadow: 0 10px 30px rgba(0,0,0,0.15); }
         .manage-area { background: #fff; border: 2px solid #4285f4; border-radius: 8px; padding: 20px; margin-top: 15px; position: relative; }
         .manage-area::before {
             content: ''; position: absolute; top: -10px; left: 50%; 
@@ -20,179 +18,109 @@
         .media-item { border-bottom: 1px solid #eee; padding: 12px 0; display: flex; align-items: center; justify-content: space-between; }
         .console-panel {
             position: fixed; bottom: 0; left: 0; width: 100%; height: 180px;
-            background-color: #212529; color: #00ff00; font-family: monospace;
-            padding: 10px; overflow-y: auto; border-top: 3px solid #4285f4; z-index: 9999; font-size: 0.8rem;
+            background-color: #212529; color: #00ff00; padding: 10px; overflow-y: auto; border-top: 3px solid #4285f4; z-index: 9999; font-size: 0.8rem;
         }
-        .log-entry { border-bottom: 1px solid #333; margin-bottom: 4px; }
-        .d-none { display: none !important; }
     </style>
 </head>
 <body>
 
-<nav class="navbar navbar-expand-lg navbar-dark">
+<nav class="navbar navbar-expand-lg navbar-dark shadow">
     <div class="container-fluid">
-        <a class="navbar-brand" href="#"><i class="fas fa-folder-open"></i> FHIR Case Manager</a>
-        <div class="d-flex align-items-center">
-            <span id="navUserStatus" class="text-light me-3 small">訪客</span>
-            <button id="navLogoutBtn" class="btn btn-light btn-sm d-none text-primary fw-bold" onclick="doLogout()">登出</button>
-        </div>
+        <a class="navbar-brand" href="#"><i class="fas fa-cloud-medical"></i> FHIR SMPC Cloud Manager</a>
+        <div id="navUserStatus" class="text-white small">正在連線至 HAPI FHIR...</div>
     </div>
 </nav>
 
-<div id="loginSection" class="container login-container">
-    <div class="card login-card">
-        <div class="card-header bg-primary text-white text-center py-4">
-            <h4><i class="fas fa-user-md"></i> 醫師登入</h4>
-        </div>
-        <div class="card-body p-4">
-            <div class="d-grid">
-                <button type="button" class="btn btn-primary btn-lg" onclick="doLogin()">模擬 OAuth2 登入</button>
-            </div>
-        </div>
-    </div>
-</div>
-
-<div id="mainSystemSection" class="container mt-4 d-none">
+<div class="container mt-4">
     <ul class="nav nav-pills mb-3 nav-fill bg-white rounded shadow-sm p-2">
-        <li class="nav-item"><button class="nav-link active" id="tab-upload" onclick="switchPage('upload')"><i class="fas fa-folder-plus"></i> 1. 建立新案件</button></li>
-        <li class="nav-item"><button class="nav-link" id="tab-query" onclick="switchPage('query')"><i class="fas fa-tasks"></i> 2. 案件管理與調閱</button></li>
+        <li class="nav-item"><button class="nav-link active" id="tab-upload" onclick="switchPage('upload')">1. 建立雲端案件</button></li>
+        <li class="nav-item"><button class="nav-link" id="tab-query" onclick="switchPage('query')">2. 案件管理與調閱</button></li>
     </ul>
 
     <div id="page-upload">
-        <div class="card shadow-sm">
-            <div class="card-body">
-                <h5 class="card-title text-primary">建立 DocumentReference (同步至雲端)</h5>
-                <hr>
-                <div class="row mb-3">
-                    <div class="col-md-6">
-                        <label class="fw-bold">病人 ID</label>
-                        <input type="text" class="form-control" id="pIdInput" value="53650153">
-                    </div>
-                    <div class="col-md-6">
-                        <label>案件描述</label>
-                        <input type="text" class="form-control" id="descInput" placeholder="例如: 2025/12/20 SMPC 影像案件">
-                    </div>
-                </div>
-                <button type="button" class="btn btn-primary w-100 py-2" onclick="createNewCase()">
-                    <i class="fas fa-sync"></i> 建立並同步至雲端伺服器
-                </button>
+        <div class="card shadow-sm p-4">
+            <h5 class="text-primary"><i class="fas fa-plus-circle"></i> 建立 DocumentReference</h5>
+            <div class="row g-3">
+                <div class="col-md-6"><label>病人 ID</label><input type="text" id="pIdInput" class="form-control" value="53650153"></div>
+                <div class="col-md-6"><label>案件描述</label><input type="text" id="descInput" class="form-control" placeholder="例如: SMPC 基因數據分析"></div>
+                <button class="btn btn-primary btn-lg w-100 mt-3" onclick="createNewCase()"><i class="fas fa-cloud-upload-alt"></i> 送出至 FHIR 伺服器</button>
             </div>
         </div>
     </div>
 
     <div id="page-query" class="d-none">
-        <div class="card shadow-sm mb-3">
-            <div class="card-body">
-                <div class="input-group">
-                    <span class="input-group-text fw-bold">查詢 ID</span>
-                    <input type="text" class="form-control" id="searchId" value="53650153">
-                    <button class="btn btn-dark" onclick="runQuery()">查詢雲端</button>
-                </div>
-            </div>
+        <div class="input-group mb-3 shadow-sm">
+            <span class="input-group-text">查詢 ID</span>
+            <input type="text" class="form-control" id="searchId" value="53650153">
+            <button class="btn btn-dark" onclick="runQuery()">從雲端撈取</button>
         </div>
-        
+
         <div class="table-responsive bg-white rounded shadow-sm p-3 mb-3">
             <table class="table table-hover">
-                <thead class="table-light">
-                    <tr><th>狀態</th><th>案件描述</th><th>附件數</th><th>操作</th></tr>
-                </thead>
+                <thead class="table-light"><tr><th>雲端 ID</th><th>描述</th><th>附件</th><th>操作</th></tr></thead>
                 <tbody id="resultList"></tbody>
             </table>
         </div>
 
-        <div id="manageSection" class="manage-area d-none">
-            <div class="d-flex justify-content-between align-items-center mb-3 border-bottom pb-2">
-                <h5 class="text-primary mb-0" id="manageTitle">案件管理</h5>
-                <button class="btn btn-sm btn-outline-secondary" onclick="closeManager()">關閉</button>
+        <div id="manageSection" class="manage-area d-none shadow-lg">
+            <div class="d-flex justify-content-between border-bottom pb-2 mb-3">
+                <h5 class="text-primary" id="manageTitle">管理詳情</h5>
+                <button class="btn-close" onclick="closeManager()"></button>
             </div>
 
-            <div id="playerBox" class="mb-3 d-none bg-black rounded p-2 text-center">
+            <div id="playerBox" class="d-none bg-black rounded p-2 mb-3 text-center">
                 <div id="mediaContainer"></div>
                 <button class="btn btn-sm btn-outline-light mt-2" onclick="stopPlay()">停止播放</button>
             </div>
 
             <div class="card mb-3">
-                <div class="card-header bg-light fw-bold">附件清單 (實時同步)</div>
+                <div class="card-header bg-light fw-bold">雲端附件清單 (DocumentReference.content)</div>
                 <div class="card-body p-0" id="attachmentList"></div>
             </div>
 
-            <div class="card bg-light border-0">
-                <div class="card-body">
-                    <label class="fw-bold mb-2">增加附件</label>
-                    <input type="text" class="form-control mb-2" id="newMediaTitle" placeholder="附件標題">
-                    <div class="btn-group w-100 mb-2">
-                        <input type="radio" class="btn-check" name="addType" id="addUrl" checked onclick="toggleAddMode('url')">
-                        <label class="btn btn-outline-primary btn-sm" for="addUrl">連結</label>
-                        <input type="radio" class="btn-check" name="addType" id="addFile" onclick="toggleAddMode('file')">
-                        <label class="btn btn-outline-secondary btn-sm" for="addFile">本機檔案</label>
-                    </div>
-                    <div id="addUrlArea" class="input-group">
-                        <input type="text" class="form-control" id="newMediaUrl" placeholder="https://...">
-                        <button class="btn btn-primary" onclick="addMediaToCase()">加入並上傳</button>
-                    </div>
-                    <div id="addFileArea" class="input-group d-none">
-                        <input type="file" class="form-control" id="newMediaFile">
-                        <button class="btn btn-secondary" onclick="addMediaToCase()">上傳檔案</button>
-                    </div>
-                </div>
+            <div class="p-3 bg-light rounded">
+                <label class="fw-bold mb-2">新增附件 (自動同步回傳伺服器)</label>
+                <input type="text" class="form-control mb-2" id="newMediaTitle" placeholder="附件標題">
+                <input type="file" id="newMediaFile" class="form-control">
+                <button class="btn btn-success w-100 mt-2" onclick="addMediaToCase()">上傳並同步 PUT</button>
             </div>
         </div>
     </div>
 </div>
 
-<div class="console-panel">
-    <div class="fw-bold border-bottom mb-2">FHIR API Live Log</div>
-    <div id="consoleOutput"></div>
-</div>
+<div class="console-panel" id="logBox"></div>
 
 <script>
-    let accessToken = null;
-    let mockDB = [];
-    let currentCaseId = null;
-    const STORAGE_KEY = 'fhir_case_system_final';
     const FHIR_BASE = "https://hapi.fhir.org/baseR4";
+    let currentResource = null; // 用於存放從雲端抓下來的整份 JSON
 
-    function log(msg, type='api') {
-        const div = document.getElementById('consoleOutput');
-        div.innerHTML += `<div class="log-entry" style="color:#00ff00">[${new Date().toLocaleTimeString()}] ${msg}</div>`;
-        div.scrollTop = div.scrollHeight;
+    function log(msg, color="#00ff00") {
+        const box = document.getElementById('logBox');
+        box.innerHTML += `<div style="color:${color}">[${new Date().toLocaleTimeString()}] ${msg}</div>`;
+        box.scrollTop = box.scrollHeight;
     }
 
-    function doLogin() {
-        accessToken = "SIMULATED_JWT";
-        const saved = localStorage.getItem(STORAGE_KEY);
-        if (saved) mockDB = JSON.parse(saved);
-        document.getElementById('loginSection').classList.add('d-none');
-        document.getElementById('mainSystemSection').classList.remove('d-none');
-        document.getElementById('navUserStatus').innerText = "Dr.Wang (已授權)";
-        document.getElementById('navLogoutBtn').classList.remove('d-none');
-        log(`認證成功。`);
-        switchPage('upload');
+    function switchPage(p) {
+        document.getElementById('page-upload').classList.toggle('d-none', p !== 'upload');
+        document.getElementById('page-query').classList.toggle('d-none', p !== 'query');
+        document.getElementById('tab-upload').classList.toggle('active', p === 'upload');
+        document.getElementById('tab-query').classList.toggle('active', p === 'query');
     }
 
-    function switchPage(page) {
-        document.getElementById('page-upload').classList.add('d-none');
-        document.getElementById('page-query').classList.add('d-none');
-        document.getElementById('page-' + page).classList.remove('d-none');
-        document.getElementById('tab-upload').className = `nav-link ${page==='upload'?'active':''}`;
-        document.getElementById('tab-query').className = `nav-link ${page==='query'?'active':''}`;
-    }
-
-    // --- 修改點：建立案件時同時發送到 FHIR 雲端 ---
+    // --- 功能 1: POST 建立案件 ---
     async function createNewCase() {
         const pId = document.getElementById('pIdInput').value;
-        const desc = document.getElementById('descInput').value || "新案件";
+        const desc = document.getElementById('descInput').value || "SMPC Data Case";
 
-        log(`🚀 POST /DocumentReference...`, 'api');
+        log(`🚀 正在同步雲端 Patient/${pId}...`);
         try {
-            // 解決 HAPI-1094: 先確保 Patient 存在
+            // 解決 HAPI-1094 (先確保病人存在)
             await fetch(`${FHIR_BASE}/Patient/${pId}`, {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/fhir+json' },
                 body: JSON.stringify({ resourceType: "Patient", id: pId, active: true })
             });
 
-            // 建立 DocumentReference
             const doc = {
                 resourceType: "DocumentReference",
                 status: "current",
@@ -207,119 +135,123 @@
                 body: JSON.stringify(doc)
             });
             const data = await res.json();
-
-            const newCase = { id: data.id, patientId: pId, description: desc, content: [] };
-            mockDB.unshift(newCase);
-            updateStorage();
-            log(`✅ 雲端同步成功 (ID: ${data.id})`);
+            log(`✅ 雲端 POST 成功！ ID: ${data.id}`);
             document.getElementById('searchId').value = pId;
             switchPage('query');
             runQuery();
-        } catch(e) { log(`❌ 失敗: ${e.message}`); }
+        } catch(e) { log(`❌ 失敗: ${e.message}`, "red"); }
     }
 
-    // --- 保留您的 runQuery 邏輯並整合雲端搜尋 ---
-    function runQuery() {
+    // --- 功能 2: GET 查詢列表 ---
+    async function runQuery() {
         const pId = document.getElementById('searchId').value;
-        const list = document.getElementById('resultList');
-        list.innerHTML = "";
-        const results = mockDB.filter(r => r.patientId === pId);
-        
-        results.forEach(c => {
-            list.innerHTML += `
-                <tr>
-                    <td><span class="badge bg-primary">Current</span></td>
-                    <td>${c.description}</td>
-                    <td>${c.content.length} 附件</td>
-                    <td>
-                        <button class="btn btn-sm btn-outline-primary" onclick="openManager('${c.id}')">管理</button>
-                        <button class="btn btn-sm btn-outline-danger" onclick="deleteCase('${c.id}')"><i class="fas fa-trash"></i></button>
-                    </td>
-                </tr>
-            `;
-        });
+        log(`🔍 正在從 FHIR GET 案件列表...`);
+        try {
+            const res = await fetch(`${FHIR_BASE}/DocumentReference?subject=Patient/${pId}&_sort=-_lastUpdated`);
+            const bundle = await res.json();
+            const list = document.getElementById('resultList');
+            list.innerHTML = bundle.entry ? "" : "<tr><td colspan='4' class='text-center'>查無雲端資料</td></tr>";
+
+            bundle.entry?.forEach(e => {
+                const r = e.resource;
+                list.innerHTML += `
+                    <tr>
+                        <td>${r.id}</td>
+                        <td>${r.description || '無描述'}</td>
+                        <td>${r.content ? r.content.length : 0} 附件</td>
+                        <td><button class="btn btn-sm btn-outline-primary" onclick="openManager('${r.id}')">管理雲端同步</button></td>
+                    </tr>`;
+            });
+        } catch(e) { log(`❌ 查詢失敗`, "red"); }
     }
 
-    // --- 保留您的管理、附件、播放器邏輯 ---
-    function openManager(caseId) {
-        currentCaseId = caseId;
-        const c = mockDB.find(r => String(r.id) === String(caseId));
+    // --- 功能 3: GET 指定 Resource & PUT 同步 ---
+    async function openManager(id) {
+        log(`📂 正在抓取雲端內容: ${id}...`);
+        const res = await fetch(`${FHIR_BASE}/DocumentReference/${id}`);
+        currentResource = await res.json(); // 重要：保存整份 JSON
+
         document.getElementById('manageSection').classList.remove('d-none');
-        document.getElementById('manageTitle').innerText = `正在管理: ${c.description}`;
-        renderAttachmentList(c);
+        document.getElementById('manageTitle').innerText = `正在同步管理 ID: ${id}`;
+        renderAttachments();
     }
 
-    function renderAttachmentList(c) {
+    function renderAttachments() {
         const list = document.getElementById('attachmentList');
-        list.innerHTML = c.content.length === 0 ? "<div class='p-3 text-center'>無附件</div>" : "";
-        c.content.forEach((item, index) => {
+        list.innerHTML = "";
+        if(!currentResource.content || currentResource.content.length === 0) {
+            list.innerHTML = "<div class='p-3 text-center text-muted'>此雲端案件尚無附件</div>";
+            return;
+        }
+
+        currentResource.content.forEach((item, index) => {
             list.innerHTML += `
                 <div class="media-item px-3">
-                    <div><strong>${item.title}</strong> <small>(${item.type})</small></div>
+                    <div><i class="fas fa-file-medical"></i> <strong>${item.attachment.title}</strong></div>
                     <div>
                         <button class="btn btn-sm btn-success" onclick="playItem(${index})">播放</button>
-                        <button class="btn btn-sm btn-danger" onclick="deleteItem(${index})">移除</button>
+                        <button class="btn btn-sm btn-danger" onclick="deleteFromCloud(${index})">從雲端移除</button>
                     </div>
                 </div>`;
         });
     }
 
-    function addMediaToCase() {
-        const c = mockDB.find(r => String(r.id) === String(currentCaseId));
-        const isUrlMode = document.getElementById('addUrl').checked;
-        const title = document.getElementById('newMediaTitle').value || "未命名";
+    // --- 核心功能：PUT 同步 (新增/刪除) ---
+    async function addMediaToCase() {
+        const file = document.getElementById('newMediaFile').files[0];
+        const title = document.getElementById('newMediaTitle').value || file?.name;
+        if(!file) return alert("請選擇檔案");
 
-        if(isUrlMode) {
-            const url = document.getElementById('newMediaUrl').value;
-            let finalUrl = url;
-            // 您的 YouTube 解析邏輯
-            if (url.includes('youtube.com')) {
-                const id = url.split('v=')[1];
-                finalUrl = "https://www.youtube.com/embed/" + id;
-            }
-            const newItem = { title, content: finalUrl, isLink: true, type: 'video' };
-            c.content.push(newItem);
-            finishAdd();
-        } else {
-            // 檔案處理
-            const file = document.getElementById('newMediaFile').files[0];
-            const reader = new FileReader();
-            reader.onload = function(e) {
-                c.content.push({ title, content: e.target.result, isLink: false, type: file.type });
-                finishAdd();
-            };
-            reader.readAsDataURL(file);
-        }
+        log(`⏳ 轉換 Base64 並準備 PUT 同步...`);
+        const reader = new FileReader();
+        reader.onload = async function(e) {
+            const base64Data = e.target.result.split(',')[1];
+            
+            // 1. 修改本地 JSON 內容
+            if(!currentResource.content) currentResource.content = [];
+            currentResource.content.push({
+                attachment: { contentType: file.type, data: base64Data, title: title }
+            });
+
+            // 2. PUT 到伺服器
+            await syncPUT();
+        };
+        reader.readAsDataURL(file);
     }
 
-    function finishAdd() {
-        updateStorage();
-        renderAttachmentList(mockDB.find(r => String(r.id) === String(currentCaseId)));
-        log("附件已加入並更新 LocalStorage");
+    async function deleteFromCloud(index) {
+        if(!confirm("確定要從 FHIR 伺服器移除此附件？")) return;
+        currentResource.content.splice(index, 1);
+        await syncPUT();
+    }
+
+    async function syncPUT() {
+        log(`📡 正在發送 PUT 同步請求至雲端...`, "#fbbf24");
+        const res = await fetch(`${FHIR_BASE}/DocumentReference/${currentResource.id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/fhir+json' },
+            body: JSON.stringify(currentResource)
+        });
+        if(res.ok) {
+            log(`✅ 伺服器數據已同步更新！`);
+            renderAttachments();
+            runQuery();
+        } else {
+            log(`❌ 同步失敗`, "red");
+        }
     }
 
     function playItem(index) {
-        const c = mockDB.find(r => String(r.id) === String(currentCaseId));
-        const item = c.content[index];
+        const att = currentResource.content[index].attachment;
         const container = document.getElementById('mediaContainer');
         document.getElementById('playerBox').classList.remove('d-none');
-        
-        if (item.isLink) {
-            container.innerHTML = `<iframe src="${item.content}" width="100%" height="350" frameborder="0"></iframe>`;
-        } else {
-            container.innerHTML = `<video controls autoplay src="${item.content}" style="width:100%"></video>`;
-        }
-    }
-
-    function toggleAddMode(mode) {
-        document.getElementById('addUrlArea').className = mode==='url'?'input-group':'d-none';
-        document.getElementById('addFileArea').className = mode==='file'?'input-group':'d-none';
+        const src = `data:${att.contentType};base64,${att.data}`;
+        container.innerHTML = att.contentType.includes('video') ? 
+            `<video src="${src}" controls style="width:100%"></video>` : `<img src="${src}" style="max-width:100%">`;
     }
 
     function stopPlay() { document.getElementById('playerBox').classList.add('d-none'); }
     function closeManager() { document.getElementById('manageSection').classList.add('d-none'); stopPlay(); }
-    function updateStorage() { localStorage.setItem(STORAGE_KEY, JSON.stringify(mockDB)); }
-    function doLogout() { location.reload(); }
 </script>
 </body>
 </html>
