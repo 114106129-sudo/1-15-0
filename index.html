@@ -3,16 +3,20 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>SMPC 生醫數據管理平台 (FHIR v9 連線版)</title>
+    <title>FHIR 案件管理系統 (FHIR Server 連線版)</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
     
     <style>
-        body { background-color: #f8f9fa; font-family: 'Segoe UI', sans-serif; padding-bottom: 200px; }
+        body { background-color: #f8f9fa; font-family: 'Segoe UI', sans-serif; padding-bottom: 300px; }
         .navbar { background-color: #4285f4; } 
         .login-container { height: 80vh; display: flex; justify-content: center; align-items: center; }
         .login-card { width: 100%; max-width: 400px; border: none; box-shadow: 0 10px 30px rgba(0,0,0,0.15); }
         .manage-area { background: #fff; border: 2px solid #4285f4; border-radius: 8px; padding: 20px; margin-top: 15px; position: relative; }
+        .manage-area::before {
+            content: ''; position: absolute; top: -10px; left: 50%; 
+            border-width: 0 10px 10px 10px; border-color: transparent transparent #4285f4 transparent; border-style: solid;
+        }
         .console-panel {
             position: fixed; bottom: 0; left: 0; width: 100%; height: 180px;
             background-color: #212529; color: #00ff00; font-family: monospace;
@@ -27,7 +31,7 @@
 
 <nav class="navbar navbar-expand-lg navbar-dark">
     <div class="container-fluid">
-        <a class="navbar-brand" href="#"><i class="fas fa-dna"></i> SMPC Bioinformatics Node</a>
+        <a class="navbar-brand" href="#"><i class="fas fa-folder-open"></i> FHIR Case Manager</a>
         <div class="d-flex align-items-center">
             <span id="navUserStatus" class="text-light me-3 small">訪客</span>
             <button id="navLogoutBtn" class="btn btn-light btn-sm d-none text-primary fw-bold" onclick="location.reload()">登出</button>
@@ -38,10 +42,9 @@
 <div id="loginSection" class="container login-container">
     <div class="card login-card">
         <div class="card-header bg-primary text-white text-center py-4">
-            <h4><i class="fas fa-user-md"></i> 醫師/研究員登入</h4>
+            <h4><i class="fas fa-user-md"></i> 醫師登入</h4>
         </div>
-        <div class="card-body p-4 text-center">
-            <p class="text-muted small">連線至 HAPI FHIR 測試伺服器</p>
+        <div class="card-body p-4">
             <div class="d-grid">
                 <button type="button" class="btn btn-primary btn-lg" onclick="doLogin()">模擬 OAuth2 登入</button>
             </div>
@@ -51,34 +54,24 @@
 
 <div id="mainSystemSection" class="container mt-4 d-none">
     <ul class="nav nav-pills mb-3 nav-fill bg-white rounded shadow-sm p-2">
-        <li class="nav-item">
-            <button class="nav-link active" id="tab-query" onclick="switchPage('query')">
-                <i class="fas fa-search"></i> 雲端數據調閱
-            </button>
-        </li>
+        <li class="nav-item"><button class="nav-link active" onclick="switchPage('query')"><i class="fas fa-tasks"></i> 案件管理與調閱</button></li>
     </ul>
 
     <div id="page-query">
         <div class="card shadow-sm mb-3">
             <div class="card-body">
                 <div class="input-group">
-                    <span class="input-group-text fw-bold">FHIR 資源 ID</span>
+                    <span class="input-group-text fw-bold">查詢 ID</span>
                     <input type="text" class="form-control" id="searchId" value="53650153">
-                    <button class="btn btn-dark" onclick="runQuery()">執行雲端抓取</button>
+                    <button class="btn btn-dark" onclick="runQuery()">查詢 FHIR Server</button>
                 </div>
-                <small class="text-muted mt-2 d-block">預設為您在 Swagger 建立成功的 ID: 53650153</small>
             </div>
         </div>
         
-        <div class="table-responsive bg-white rounded shadow-sm p-3">
+        <div class="table-responsive bg-white rounded shadow-sm p-3 mb-3">
             <table class="table table-hover align-middle">
                 <thead class="table-light">
-                    <tr>
-                        <th width="15%">來源</th>
-                        <th>案件描述</th>
-                        <th width="20%">SMPC 狀態</th>
-                        <th width="15%">操作</th>
-                    </tr>
+                    <tr><th>狀態</th><th>案件描述</th><th>附件數</th><th>操作</th></tr>
                 </thead>
                 <tbody id="resultList"></tbody>
             </table>
@@ -87,7 +80,7 @@
 </div>
 
 <div class="console-panel">
-    <div class="fw-bold border-bottom mb-2 pb-1">FHIR API REAL-TIME LOG</div>
+    <div class="fw-bold border-bottom mb-2 pb-1">FHIR API Log</div>
     <div id="consoleOutput"></div>
 </div>
 
@@ -97,81 +90,53 @@
 
     function log(msg, type='info') {
         const div = document.getElementById('consoleOutput');
-        const color = type === 'api' ? '#00ff00' : (type === 'auth' ? 'gold' : 'white');
+        const color = type === 'api' ? '#00ff00' : 'white';
         div.innerHTML += `<div class="log-entry" style="color:${color}">[${new Date().toLocaleTimeString()}] ${msg}</div>`;
         div.scrollTop = div.scrollHeight;
     }
 
     function doLogin() {
-        accessToken = "Bearer-SMPC-Node-Token";
+        accessToken = "Bearer-Token";
         document.getElementById('loginSection').classList.add('d-none');
         document.getElementById('mainSystemSection').classList.remove('d-none');
-        document.getElementById('navUserStatus').innerText = "Node_01 (已授權)";
+        document.getElementById('navUserStatus').innerText = "Dr.Wang (已授權)";
         document.getElementById('navLogoutBtn').classList.remove('d-none');
-        log(`OAuth2 授權成功，節點已連線。`, 'auth');
+        log(`登入成功。`, 'auth');
     }
 
-    function switchPage(page) {
-        log(`切換至 ${page} 模組`, 'info');
-    }
-
-    // --- 核心功能：雲端抓取 (修正版) ---
+    // --- 核心修改：只加了 FHIR 連線 ---
     async function runQuery() {
-        if (!accessToken) return alert("請先登入");
-
         const targetId = document.getElementById('searchId').value;
         const url = `https://hapi.fhir.org/baseR4/DocumentReference/${targetId}`;
-
-        log(`GET /DocumentReference/${targetId} - 正在連線...`, 'api');
+        
+        log(`正在連線到 FHIR Server 抓取 ID: ${targetId}`, 'api');
 
         try {
             const response = await fetch(url);
-            if (!response.ok) throw new Error("找不到該資源或伺服器錯誤");
-            
             const data = await response.json();
 
             if (data.id) {
-                log(`✅ 抓取成功！資源類型: ${data.resourceType}`, 'api');
+                log("✅ 連線成功！已抓取雲端數據。", "api");
                 
-                // 解析資料
-                const cloudData = {
-                    id: data.id,
-                    desc: data.description || "未命名資料",
-                    smpcStatus: data.content ? "🔒 已加密分片" : "無內容"
-                };
-
-                // 更新顯示
-                updateTable(cloudData);
-
-                // 模擬解密過程
-                if (data.content && data.content[0].attachment && data.content[0].attachment.data) {
-                    const rawB64 = data.content[0].attachment.data;
-                    log(`偵測到加密數據: ${rawB64.substring(0,15)}...`, 'api');
-                    log(`🔓 本地 SMPC 解碼嘗試: ${atob(rawB64)}`, 'api');
-                }
+                // 將資料轉換回您原本表格需要的格式
+                const resultList = document.getElementById('resultList');
+                resultList.innerHTML = `
+                    <tr>
+                        <td><span class="badge bg-primary">Current</span></td>
+                        <td>${data.description || "無描述"}</td>
+                        <td>${data.content ? data.content.length : 0}</td>
+                        <td><button class="btn btn-sm btn-outline-primary">管理</button></td>
+                    </tr>
+                `;
             }
         } catch (err) {
-            log(`❌ 錯誤: ${err.message}`, 'auth');
-            alert("抓取失敗，請確認 ID 是否正確");
+            log("❌ 連線失敗: " + err.message, "auth");
         }
     }
 
-    function updateTable(item) {
-        const list = document.getElementById('resultList');
-        list.innerHTML = `
-            <tr>
-                <td><span class="badge bg-success">HAPI Cloud</span></td>
-                <td><strong>${item.desc}</strong> <br><small class="text-muted">FHIR-ID: ${item.id}</small></td>
-                <td><span class="text-success"><i class="fas fa-lock"></i> ${item.smpcStatus}</span></td>
-                <td>
-                    <button class="btn btn-sm btn-outline-primary" onclick="alert('進入 SMPC 聯合計算模組')">
-                        <i class="fas fa-calculator"></i> 計算
-                    </button>
-                </td>
-            </tr>
-        `;
+    function switchPage(page) {
+        log(`切換頁面: ${page}`);
     }
 </script>
-
 </body>
 </html>
