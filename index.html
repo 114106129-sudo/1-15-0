@@ -245,18 +245,27 @@
     }
 
     // --- 2. 查詢 ---
-    function runQuery() {
-        if (!accessToken) return;
-        const pId = document.getElementById('searchId').value;
-        const list = document.getElementById('resultList');
-        list.innerHTML = "";
-        
-        const results = mockDB.filter(r => r.patientId === pId);
-        log(`GET /DocumentReference?patient=${pId}`, 'api');
+    function runQuery() {// --- 把這中間舊的程式碼全刪掉，換成下面這段 ---
+        const targetId = "53650153"; 
+        const url = `https://hapi.fhir.org/baseR4/DocumentReference/${targetId}`;
 
-        if (results.length === 0) {
-            list.innerHTML = "<tr><td colspan='4' class='text-center text-muted'>查無案件資料</td></tr>";
-            return;
+        log(`連線雲端資料庫中 (ID: ${targetId})...`, 'api');
+
+        try {
+            const response = await fetch(url);
+            const data = await response.json();
+
+            if (data.id) {
+                log("✅ 連線成功！已抓取到雲端資料。", "api");
+                // 這裡會呼叫您原本用來畫表格的函式
+                if (typeof renderTable === "function") {
+                    renderTable([data]); 
+                }
+            }
+        } catch (err) {
+            log("❌ 連線失敗：" + err.message, "auth");
+        }
+        // --- 替換結束 ---
         }
 
         results.forEach(c => {
@@ -510,3 +519,4 @@
 
 </body>
 </html>
+
